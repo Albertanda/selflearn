@@ -100,6 +100,7 @@ DOCUMENT_PARSING_ENGINE_DOCLING = "docling"
 DOCUMENT_PARSING_ENGINE_MARKITDOWN = "markitdown"
 DOCUMENT_PARSING_ENGINE_PYMUPDF4LLM = "pymupdf4llm"
 DOCUMENT_PARSING_ENGINE_LITEPARSE = "liteparse"
+DOCUMENT_PARSING_ENGINE_DEEPSEEK = "deepseek"
 _DOCUMENT_PARSING_ENGINES = frozenset(
     {
         DOCUMENT_PARSING_ENGINE_TEXT_ONLY,
@@ -108,6 +109,7 @@ _DOCUMENT_PARSING_ENGINES = frozenset(
         DOCUMENT_PARSING_ENGINE_MARKITDOWN,
         DOCUMENT_PARSING_ENGINE_PYMUPDF4LLM,
         DOCUMENT_PARSING_ENGINE_LITEPARSE,
+        DOCUMENT_PARSING_ENGINE_DEEPSEEK,
     }
 )
 # Image formats PyMuPDF4LLM can write extracted page images as.
@@ -199,6 +201,7 @@ DEFAULT_DOCUMENT_PARSING_SETTINGS: dict[str, Any] = {
     "version": 2,
     "engine": _DEFAULT_DOCUMENT_PARSING_ENGINE,
     "engines": {
+        DOCUMENT_PARSING_ENGINE_DEEPSEEK: {"api_token": "", "purpose": "text_recognition"},
         DOCUMENT_PARSING_ENGINE_TEXT_ONLY: _DEFAULT_TEXT_ONLY_ENGINE,
         DOCUMENT_PARSING_ENGINE_MINERU: _DEFAULT_MINERU_ENGINE,
         DOCUMENT_PARSING_ENGINE_DOCLING: _DEFAULT_DOCLING_ENGINE,
@@ -854,6 +857,9 @@ class RuntimeSettingsService:
             engines_in[DOCUMENT_PARSING_ENGINE_MINERU] = {**mineru_in, **legacy_flat}
 
         engines_out = {
+            DOCUMENT_PARSING_ENGINE_DEEPSEEK: self._normalize_deepseek_engine(
+                engines_in.get(DOCUMENT_PARSING_ENGINE_DEEPSEEK) or {}
+            ),
             DOCUMENT_PARSING_ENGINE_TEXT_ONLY: self._normalize_text_only_engine(
                 engines_in.get(DOCUMENT_PARSING_ENGINE_TEXT_ONLY) or {}
             ),
@@ -881,6 +887,12 @@ class RuntimeSettingsService:
             engine = _DEFAULT_DOCUMENT_PARSING_ENGINE
 
         return {"version": 2, "engine": engine, "engines": engines_out}
+
+    def _normalize_deepseek_engine(self, settings: dict[str, Any]) -> dict[str, Any]:
+        purpose = settings.get("purpose", "text_recognition")
+        if purpose not in {"text_recognition", "rich_layout_recognition"}:
+            raise ValueError("Invalid DeepSeek document recognition purpose")
+        return {"api_token": _string(settings.get("api_token")), "purpose": purpose}
 
     def _normalize_mineru_engine(self, settings: dict[str, Any]) -> dict[str, Any]:
         mode = _string(settings.get("mode")).lower()
@@ -1060,7 +1072,7 @@ def ensure_runtime_settings_files() -> None:
     get_runtime_settings_service().ensure_defaults()
     from .model_catalog import get_model_catalog_service
 
-    get_model_catalog_service().load()
+    get_model_catalog_service().ensure()
 
 
 def load_system_settings() -> dict[str, Any]:

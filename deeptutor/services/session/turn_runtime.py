@@ -2208,6 +2208,7 @@ class TurnRuntimeManager:
                     from deeptutor.subjects import (
                         exam_points,
                         knowledge_points,
+                        study_index,
                         wrong_book,
                     )
                     from deeptutor.subjects import (
@@ -2228,6 +2229,7 @@ class TurnRuntimeManager:
                         knowledge_points.context_summary(subject_id),
                         exam_block,
                         wrong_book.context_summary(subject_id),
+                        study_index.context_summary(subject_id),
                         subject_profile.context_summary(subject_id),
                     ]
                     if not subject_term:

@@ -413,3 +413,138 @@ def test_embedding_provider_profile_key() -> None:
     resolved = resolve_embedding_runtime_config(catalog=catalog)
     assert resolved.provider_name == "cohere"
     assert resolved.api_key == "cohere-test-key"
+
+
+@pytest.mark.parametrize("binding", ["aliyun", "dashscope", "alibaba", "bailian"])
+def test_aliyun_embedding_aliases_select_native_provider(binding: str) -> None:
+    catalog = _build_catalog(
+        embedding_profile={
+            "id": "embedding-p",
+            "name": "Embedding",
+            "binding": binding,
+            "base_url": "",
+            "api_key": "sk-aliyun",
+            "api_version": "",
+            "extra_headers": {},
+            "models": [
+                {
+                    "id": "embedding-m",
+                    "name": "m",
+                    "model": "text-embedding-v4",
+                    "dimension": 1024,
+                }
+            ],
+        }
+    )
+    resolved = resolve_embedding_runtime_config(catalog=catalog)
+    assert resolved.provider_name == "aliyun"
+    assert resolved.binding == "aliyun"
+    assert resolved.protocol == "native"
+    assert resolved.effective_url.endswith("/text-embedding/text-embedding")
+    assert EMBEDDING_PROVIDERS["aliyun"].adapter == "dashscope_native"
+
+
+def test_llm_dashscope_normalization_is_not_applied_to_embeddings() -> None:
+    from deeptutor.services.config.provider_runtime import (
+        _canonical_embedding_provider_name,
+    )
+    from deeptutor.services.provider_registry import canonical_provider_name
+
+    assert canonical_provider_name("aliyun") == "dashscope"
+    for alias in ("aliyun", "dashscope", "alibaba", "bailian"):
+        assert _canonical_embedding_provider_name(alias) == "aliyun"
+
+
+@pytest.mark.parametrize(
+    "model",
+    ["qwen3.7-text-embedding", "text-embedding-v4", "tongyi-embedding-vision-flash"],
+)
+def test_aliyun_embedding_models_route_to_aliyun_without_a_provider_hint(model: str) -> None:
+    catalog = _build_catalog(
+        embedding_profile={
+            "id": "embedding-p",
+            "name": "Embedding",
+            "binding": "",
+            "base_url": "",
+            "api_key": "",
+            "api_version": "",
+            "extra_headers": {},
+            "models": [{"id": "embedding-m", "name": "m", "model": model}],
+        }
+    )
+    # A blank binding has no Aliyun hint; the model keyword table is the only
+    # route. It must still beat the generic OpenAI fallback.
+    resolved = resolve_embedding_runtime_config(catalog=catalog)
+    assert resolved.provider_name == "aliyun"
+
+
+def test_verified_compatible_url_is_preserved_and_marks_protocol() -> None:
+    endpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
+    catalog = _build_catalog(
+        embedding_profile={
+            "id": "embedding-p",
+            "name": "Embedding",
+            "binding": "aliyun",
+            "base_url": endpoint,
+            "api_key": "sk-aliyun",
+            "api_version": "",
+            "extra_headers": {},
+            "models": [
+                {
+                    "id": "embedding-m",
+                    "name": "m",
+                    "model": "qwen3.7-text-embedding",
+                    "dimension": 1024,
+                }
+            ],
+        }
+    )
+    resolved = resolve_embedding_runtime_config(catalog=catalog)
+    assert resolved.provider_name == "aliyun"
+    assert resolved.protocol == "compatible"
+    assert resolved.effective_url == endpoint
+    assert resolved.base_url == endpoint
+
+
+def test_custom_aliyun_gateway_prefix_region_workspace_and_query_are_preserved() -> None:
+    endpoint = (
+        "https://gw.example.com/regions/cn-beijing/workspaces/ws-42/"
+        "compatible-mode/v1/embeddings?tenant=math"
+    )
+    catalog = _build_catalog(
+        embedding_profile={
+            "id": "embedding-p",
+            "name": "Embedding",
+            "binding": "dashscope",
+            "base_url": endpoint,
+            "api_key": "sk-aliyun",
+            "api_version": "",
+            "extra_headers": {},
+            "models": [{"id": "embedding-m", "name": "m", "model": "qwen3.7-text-embedding"}],
+        }
+    )
+    resolved = resolve_embedding_runtime_config(catalog=catalog)
+    assert resolved.effective_url == endpoint
+    assert resolved.protocol == "compatible"
+
+
+def test_explicit_native_multimodal_url_is_not_rewritten_for_text_model() -> None:
+    endpoint = (
+        "https://proxy.example.com/cn/shanghai/workspaces/ws-9/"
+        "api/v1/services/embeddings/multimodal-embedding/multimodal-embedding?tenant=math"
+    )
+    catalog = _build_catalog(
+        embedding_profile={
+            "id": "embedding-p",
+            "name": "Embedding",
+            "binding": "aliyun",
+            "base_url": endpoint,
+            "api_key": "sk-aliyun",
+            "api_version": "",
+            "extra_headers": {},
+            "models": [{"id": "embedding-m", "name": "m", "model": "text-embedding-v4"}],
+        }
+    )
+    resolved = resolve_embedding_runtime_config(catalog=catalog)
+    assert resolved.effective_url == endpoint
+    assert resolved.protocol == "native"

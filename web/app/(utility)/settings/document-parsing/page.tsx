@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Download, Loader2, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -34,6 +36,7 @@ type DocumentParsingPayload = {
   installable: string[];
   mineru: { api_token_set: boolean; local_cli?: unknown };
   docling?: { api_token_set: boolean };
+  deepseek?: { api_token_set: boolean };
 };
 
 const PIP_HINT: Record<string, string> = {
@@ -131,7 +134,7 @@ export default function DocumentParsingSettingsPage() {
 
       {!loading && error && (
         <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13px] text-red-600 dark:text-red-300">
-          {error}
+          {localizeUiText(error, t)}
         </div>
       )}
 
@@ -168,7 +171,7 @@ export default function DocumentParsingSettingsPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-[13px] font-medium text-[var(--foreground)]">
-                          {engine.name}
+                          {engine.id === "text_only" ? t("Text-only") : engine.name}
                         </span>
                         {active && (
                           <span className="rounded-full bg-[var(--foreground)] px-2 py-0.5 text-[10px] font-medium text-[var(--background)]">
@@ -182,7 +185,7 @@ export default function DocumentParsingSettingsPage() {
                         )}
                       </div>
                       <p className="mt-1 text-[12px] text-[var(--muted-foreground)]">
-                        {engine.description}
+                        {localizeUiText(engine.description, t)}
                       </p>
                     </div>
                   </button>
@@ -194,6 +197,10 @@ export default function DocumentParsingSettingsPage() {
           {data.engine === "text_only" && <TextOnlyPanel />}
 
           {data.engine === "mineru" && <MinerUEngineSettings />}
+          {data.engine === "deepseek" && <DeepSeekPanel slice={data.engines.deepseek || {}}
+            tokenSet={data.deepseek?.api_token_set ?? false} busy={busy}
+            onSave={patch => putDocumentParsing({engines: {deepseek: patch}})} />}
+
 
           {data.engine === "docling" && (
             <DoclingPanel
@@ -299,7 +306,7 @@ function ReadinessBadge({ readiness }: { readiness?: Readiness }) {
       ) : (
         <XCircle className="h-3.5 w-3.5 shrink-0" />
       )}
-      {readiness.ready ? t("Ready to parse.") : readiness.message}
+      {readiness.ready ? t("Ready to parse.") : localizeUiText(readiness.message, t)}
     </span>
   );
 }
@@ -323,7 +330,7 @@ function ReadinessNotice({ readiness }: { readiness?: Readiness }) {
     <div className="px-1 py-4">
       <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
         <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span className="min-w-0">{readiness.message}</span>
+        <span className="min-w-0">{localizeUiText(readiness.message, t)}</span>
       </div>
     </div>
   );
@@ -553,7 +560,7 @@ function DoclingPanel({
                     ) : (
                       <XCircle className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    {testResult.message}
+                    {localizeUiText(testResult.message, t)}
                   </span>
                 )}
                 <button
@@ -579,7 +586,7 @@ function DoclingPanel({
           />
           <div className="px-1 pb-4">
             <span className="text-[12px] text-[var(--muted-foreground)]">
-              {remoteMsg ||
+              {localizeUiText(remoteMsg, t) ||
                 t(
                   "Settings are written to data/user/settings/document_parsing.json.",
                 )}
@@ -874,7 +881,7 @@ function LiteParsePanel({
           >
             {["placeholder", "off", "embed"].map((m) => (
               <option key={m} className={selectOptionClass} value={m}>
-                {m}
+                {t(m === "placeholder" ? "Placeholder" : m === "off" ? "Do not include images" : "Embed images")}
               </option>
             ))}
           </select>
@@ -1044,6 +1051,7 @@ function JobLog({
   runningLabel: string;
   doneLabel: string;
 }) {
+  const { t } = useTranslation();
   if (!job) return null;
   return (
     <div className="px-1 pb-1">
@@ -1067,11 +1075,11 @@ function JobLog({
           ? runningLabel
           : job.state === "done"
             ? doneLabel
-            : job.message || job.state}
+            : localizeUiText(job.message || job.state, t)}
       </div>
       {job.lines.length > 0 && (
         <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--border)]/60 bg-[var(--card)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-          {job.lines.join("\n")}
+          {job.lines.map((line) => localizeUiText(line, t)).join("\n")}
         </pre>
       )}
     </div>
@@ -1213,4 +1221,33 @@ function ModelDownloadRow({
       />
     </>
   );
+}
+
+function DeepSeekPanel({slice, tokenSet, busy, onSave}: {
+  slice: Record<string, unknown>; tokenSet: boolean; busy: boolean;
+  onSave: (patch: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const {t} = useTranslation();
+  const [token, setToken] = useState("");
+  return <section className="space-y-4 rounded-xl border border-[var(--border)] p-4" data-testid="deepseek-parser-settings">
+    <p className="text-sm text-[var(--muted-foreground)]">{t("deepseekParser.hint")}</p>
+    <label className="block text-sm">{t("deepseekParser.mode")}
+      <select className={nativeSelectClass} value={String(slice.purpose || "text_recognition")} disabled={busy}
+        onChange={event => void onSave({purpose: event.target.value})}>
+        <option value="text_recognition">{t("deepseekParser.text")}</option>
+        <option value="rich_layout_recognition">{t("deepseekParser.layout")}</option>
+      </select>
+    </label>
+    <label className="block text-sm">{t("deepseekParser.apiKey")}
+      <input type="password" autoComplete="off" className={inputClass} value={token}
+        placeholder={t(tokenSet ? "deepseekParser.keySet" : "deepseekParser.keyMissing")}
+        onChange={event => setToken(event.target.value)} />
+    </label>
+    <div className="flex gap-2">
+      <button className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm" disabled={busy || !token.trim()}
+        onClick={() => void onSave({api_token: token.trim()}).then(ok => { if (ok) setToken(""); })}>{t("Save")}</button>
+      {tokenSet && <button className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm" disabled={busy}
+        onClick={() => void onSave({api_token: ""})}>{t("deepseekParser.clearKey")}</button>}
+    </div>
+  </section>;
 }

@@ -45,11 +45,14 @@ test("65s real-provider-delay job returns 202, survives refresh and publishes on
 }, testInfo) => {
   test.setTimeout(190_000);
   const subject = await createSubject(request, `ASR长录音-${Date.now().toString(36).slice(-5)}`);
-  await page.goto(`/subjects/${subject.id}`);
-  await page.getByRole("button", { name: "期末考点" }).click();
-  await expect(page.getByText("课堂考点检测", { exact: true })).toBeVisible();
-  const panel = page.getByText("课堂录音转写", { exact: true }).locator("xpath=../..");
-  const input = panel.locator('input[type="file"]');
+  const base = `${API}/subjects/${encodeURIComponent(subject.id)}`;
+  const lectures = await (await request.get(`${base}/lectures`)).json();
+  const paste = await request.post(`${base}/lectures`, {data: {origin: "paste", expected_revision: lectures.revision, title: "KEEP ORIGINAL LECTURE", text: "ORIGINAL LECTURE BODY", request_id: crypto.randomUUID()}});
+  expect(paste.ok()).toBeTruthy();
+  await page.addInitScript(() => localStorage.setItem("deeptutor-language", "zh"));
+  await page.goto(`/subjects/${encodeURIComponent(subject.id)}?tab=exam`);
+  const panel = page.getByTestId("asr-job-panel");
+  const input = panel.getByTestId("asr-file-input");
   await expect(input).toBeAttached();
 
   const postStatuses: number[] = [];
@@ -77,15 +80,16 @@ test("65s real-provider-delay job returns 202, survives refresh and publishes on
   expect(await page.getByText(/E2E-FORCED|500|Internal Server Error/).count()).toBe(0);
 
   await page.reload();
-  await page.getByRole("button", { name: "期末考点" }).click();
-  await expect(page.getByText("课堂考点检测", { exact: true })).toBeVisible();
-  const resumed = page.getByText("课堂录音转写", { exact: true }).locator("xpath=../..");
+  const resumed = page.getByTestId("asr-job-panel");
   await expect(resumed.locator("[data-asr-job-id]")).toHaveAttribute("data-asr-job-id", jobId!, { timeout: 25_000 });
-  const card = page.getByText("课堂考点检测", { exact: true }).locator("xpath=..");
-  await expect(card).toContainText("转写完成（1 个文件）", { timeout: 120_000 });
-  await expect(card.locator("textarea")).toHaveValue(/E2E-TRANSCRIPT-B3/);
-  const textareaValue = await card.locator("textarea").inputValue();
-  expect(textareaValue.split("E2E-TRANSCRIPT-B3").length - 1).toBe(1);
+  await expect(page.getByTestId("lecture-raw-text")).toContainText("ORIGINAL LECTURE BODY");
+  await page.getByTestId("toggle-raw-editor").click();
+  await page.getByTestId("raw-editor-text").fill("UNSAVED WHILE ASR RUNS");
+  await expect(resumed.getByTestId("asr-job-status")).toContainText("转写完成", { timeout: 120_000 });
+  await expect(page.getByTestId("raw-editor-text")).toHaveValue("UNSAVED WHILE ASR RUNS");
+  const result = await (await request.get(`${base}/asr/jobs/${jobId}/result`)).json();
+  expect(result.transcripts).toHaveLength(1);
+  expect(result.transcripts[0].text).toContain("E2E-TRANSCRIPT-B3");
 
   expect(postStatuses.every((status) => status === 202), postStatuses.join(",")).toBe(true);
   expect(postStatuses.some((status) => status === 500)).toBe(false);
@@ -94,6 +98,7 @@ test("65s real-provider-delay job returns 202, survives refresh and publishes on
   expect(fs.readFileSync(path.join(lecture, "asr-long-65s.wav")).subarray(0, 4).toString()).toBe("RIFF");
   const transcript = fs.readFileSync(path.join(lecture, "asr-long-65s.wav.transcript.txt"), "utf-8");
   expect(transcript).toContain("E2E-TRANSCRIPT-B3");
+  expect(transcript.split("E2E-TRANSCRIPT-B3").length - 1).toBe(1);
   const privateInput = path.join(subjectRoot(subject.id), ".asr_jobs", jobId!, "input");
   expect(fs.existsSync(privateInput)).toBe(false);
   expect(fs.existsSync(path.join(subjectRoot(subject.id), "knowledge_bases", "lecture-kb"))).toBe(false);

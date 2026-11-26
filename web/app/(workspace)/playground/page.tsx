@@ -1,5 +1,7 @@
 "use client";
 
+import { runtimeDescription, toolParameterHint } from "@/lib/localize-ui";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BrainCircuit,
@@ -500,7 +502,7 @@ function ToolExecutor({
         type={p.type === "integer" || p.type === "number" ? "number" : "text"}
         value={values[p.name] ?? ""}
         onChange={(e) => setParam(p.name, e.target.value)}
-        placeholder={p.description || p.name}
+        placeholder={toolParameterHint(p.name, p.description || p.name, t)}
         className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[13px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--primary)]/40 placeholder:text-[var(--muted-foreground)]"
       />
     );
@@ -544,7 +546,7 @@ function ToolExecutor({
             <textarea
               value={values[queryParam.name] ?? ""}
               onChange={(e) => setParam(queryParam.name, e.target.value)}
-              placeholder={queryParam.description || t("Enter your input...")}
+              placeholder={toolParameterHint(queryParam.name, queryParam.description || t("Enter your input..."), t)}
               rows={queryParam.name === "topic" ? 5 : 4}
               className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 font-mono text-[13px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--primary)]/40 placeholder:text-[var(--muted-foreground)]"
             />
@@ -556,7 +558,7 @@ function ToolExecutor({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !executing) execute();
               }}
-              placeholder={queryParam.description || t("Enter your query...")}
+              placeholder={toolParameterHint(queryParam.name, queryParam.description || t("Enter your query..."), t)}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-[14px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--primary)]/40 placeholder:text-[var(--muted-foreground)]"
             />
           )}
@@ -1882,7 +1884,7 @@ export default function PlaygroundPage() {
                         <div
                           className={`mt-0.5 line-clamp-2 text-[11px] leading-relaxed ${activeName === item.name ? "text-[var(--primary-foreground)]/70" : "text-[var(--muted-foreground)]"}`}
                         >
-                          {item.description}
+                          {runtimeDescription(item.name, item.description, t)}
                         </div>
                       </button>
                     );
@@ -1906,7 +1908,7 @@ export default function PlaygroundPage() {
                               {t(getToolLabel(activeTool.name))}
                             </h2>
                             <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[var(--muted-foreground)]">
-                              {activeTool.description}
+                              {runtimeDescription(activeTool.name, activeTool.description, t)}
                             </p>
                           </div>
 
@@ -1933,7 +1935,7 @@ export default function PlaygroundPage() {
                                 {t(getCapabilityLabel(activeCapability.name))}
                               </h2>
                               <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[var(--muted-foreground)]">
-                                {activeCapability.description}
+                                {runtimeDescription(activeCapability.name, activeCapability.description, t)}
                               </p>
                             </div>
 

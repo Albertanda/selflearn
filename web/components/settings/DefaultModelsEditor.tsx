@@ -32,6 +32,7 @@ const SERVICE_LABEL: Record<DefaultModelService, string> = {
   vision: "Vision",
   imagegen: "Image generation",
   videogen: "Video generation",
+  rerank: "Rerank (optional)",
 };
 
 function cloneReferences(
@@ -295,7 +296,9 @@ export default function DefaultModelsEditor() {
                     <div className="mt-0.5 text-[10.5px] text-[var(--muted-foreground)]">
                       {service === "search"
                         ? t("A search service profile, not a model.")
-                        : t("One default model")}
+                        : service === "rerank"
+                          ? t("A saved default does not enable rerank.")
+                          : t("One default model")}
                     </div>
                   </div>
                   <div className="min-w-0">

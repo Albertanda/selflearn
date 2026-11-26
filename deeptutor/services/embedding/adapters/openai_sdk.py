@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
+from deeptutor.services.embedding.metering import current_request_meter
+
 from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
 
 from deeptutor.services.embedding.request_options import should_send_embedding_dimensions
@@ -53,7 +55,7 @@ class OpenAISDKEmbeddingAdapter(BaseEmbeddingAdapter):
                 if self.extra_headers
                 else None
             ),
-            max_retries=2,
+            max_retries=0 if current_request_meter() is not None else 2,
             **openai_client_kwargs(timeout=max(self.request_timeout, 60)),
         )
 
@@ -79,7 +81,14 @@ class OpenAISDKEmbeddingAdapter(BaseEmbeddingAdapter):
 
         client = self._build_client()
         try:
-            response = await client.embeddings.create(**kwargs)
+            meter = current_request_meter()
+            if meter is None:
+                response = await client.embeddings.create(**kwargs)
+            else:
+                with meter.attempt(kwargs, kind="embedding") as attempt:
+                    attempt.mark_sent()
+                    response = await client.embeddings.create(**kwargs)
+                    attempt.settle(response.model_dump(), success=True)
         except APIStatusError as exc:
             try:
                 body = exc.response.text

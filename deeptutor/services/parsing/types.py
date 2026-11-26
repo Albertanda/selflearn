@@ -43,6 +43,11 @@ class ParsedDocument:
     # still operate on a directory (e.g. the question extractor's glob loader)
     # use this; pure-IR consumers ignore it.
     workdir: Optional[Path] = None
+    # Optional, fully validated recognition projection for new callers. It is
+    # intentionally an additive tail field: historical ParsedDocument
+    # constructions keep working unchanged, and the legacy markdown/blocks
+    # bridge is not replaced by rich blocks.
+    recognition: Optional[dict[str, Any]] = None
 
     @property
     def has_structure(self) -> bool:

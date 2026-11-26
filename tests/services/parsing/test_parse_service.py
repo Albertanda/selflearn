@@ -114,3 +114,34 @@ def test_missing_file_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     service = ParseService(cache_root=tmp_path / "cache")
     with pytest.raises(ParserError):
         service.parse(tmp_path / "ghost.pdf", engine="fake")
+
+
+def test_text_only_v1_lost_formula_cache_is_not_reused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from deeptutor.services.parsing import cache
+    from tests.utils.test_document_extractor import _math_pptx_bytes
+
+    source = tmp_path / "math.pptx"
+    source.write_bytes(_math_pptx_bytes())
+    cache_root = tmp_path / "cache"
+    source_hash = cache.source_hash_from_path(source)
+    old_sig = signature.ParserSignature.build("text_only", "builtin-v1", {}).hash()
+    old_dir = cache.reserve(cache_root, source_hash, old_sig)
+    (old_dir / "math.md").write_text("题目： a b", encoding="utf-8")
+    cache.write_manifest(
+        old_dir,
+        {
+            "engine": "text_only",
+            "signature": old_sig,
+            "source_hash": source_hash,
+            "source_name": source.name,
+        },
+    )
+
+    parsed = ParseService(cache_root=cache_root).parse(source, engine="text_only")
+
+    assert "\\frac{a}{b}" in parsed.markdown
+    assert parsed.blocks
+    assert parsed.parser_signature != old_sig
+    assert old_dir.is_dir()  # old cache remains for forensics, never reused

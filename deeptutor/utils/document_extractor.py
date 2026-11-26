@@ -34,6 +34,7 @@ import zipfile
 from defusedxml import ElementTree as DefusedElementTree
 from defusedxml.common import DefusedXmlException
 
+from deeptutor.services.parsing.office_math import render_pptx_paragraph, resolve_pptx_alternate_content
 from deeptutor.services.rag.file_routing import FileTypeRouter
 from deeptutor.utils.document_images import (
     EmbeddedImage,
@@ -42,6 +43,7 @@ from deeptutor.utils.document_images import (
     extract_pdf_images,
     extract_pptx_rich,
     image_index_from_name,
+    shape_text_lines,
 )
 
 logger = logging.getLogger(__name__)
@@ -887,6 +889,7 @@ def _extract_xlsx_ooxml(data: bytes, filename: str) -> str:
 
 
 def _extract_pptx_ooxml(data: bytes, filename: str) -> str:
+    """Raw fallback that keeps OMML structure instead of joining ``m:t``."""
     with _open_ooxml(data, filename) as zf:
         slide_members = sorted(
             (name for name in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", name)),
@@ -899,7 +902,14 @@ def _extract_pptx_ooxml(data: bytes, filename: str) -> str:
             root = _parse_xml_member(zf, member, filename)
             if root is None:
                 continue
-            paragraphs = _extract_paragraph_text(root)
+            root = resolve_pptx_alternate_content(root)
+            paragraphs: list[str] = []
+            for node in root.iter():
+                if _local_name(node.tag) != "p":
+                    continue
+                rendered = render_pptx_paragraph(node).text.strip()
+                if rendered:
+                    paragraphs.append(rendered)
             if paragraphs:
                 slides.append(f"--- Slide {index} ---\n" + "\n".join(paragraphs))
         return "\n\n".join(slides)
@@ -915,12 +925,16 @@ def _collect_pptx_shape_text(shape, out: list[str]) -> None:
 
     if getattr(shape, "has_table", False):
         for row in shape.table.rows:
-            cells = [cell.text.strip() for cell in row.cells]
+            cells = ["\n".join(shape_text_lines(cell)) for cell in row.cells]
             line = "\t".join(cell for cell in cells if cell)
             if line:
                 out.append(line)
         return
 
+    text_lines = shape_text_lines(shape)
+    if text_lines:
+        out.extend(text_lines)
+        return
     text = getattr(shape, "text", "")
     if text:
         out.append(text)

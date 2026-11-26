@@ -70,7 +70,8 @@ def _isolated_registries():
 @pytest.fixture
 def queued(monkeypatch) -> _QueueRecorder:
     recorder = _QueueRecorder()
-    monkeypatch.setattr(uploads, "run_reserved_index_task", recorder)
+    from tests.subject_workbench.sd06_helpers import capture_preparations
+    capture_preparations(monkeypatch, recorder)
     return recorder
 
 

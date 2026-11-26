@@ -31,6 +31,12 @@ def _schema(name: str) -> dict:
     doc = json.loads(
         (REPO_ROOT / "plans" / "phase1" / "schemas.json").read_text(encoding="utf-8")
     )
+    if name == 'UploadPrepare':
+        from copy import deepcopy
+        prepared = deepcopy(doc['$defs']['UploadIndex'])
+        prepared['properties']['operation']['const'] = 'prepare'
+        prepared['properties'].update(job={'type':'object'}, job_id={'type':'string'})
+        doc['$defs']['UploadPrepare'] = prepared
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$ref": f"#/$defs/{name}",
@@ -71,7 +77,8 @@ def _isolated_upload_registry():
 @pytest.fixture
 def queued(monkeypatch) -> _QueueRecorder:
     recorder = _QueueRecorder()
-    monkeypatch.setattr(uploads, "run_reserved_index_task", recorder)
+    from tests.subject_workbench.sd06_helpers import capture_preparations
+    capture_preparations(monkeypatch, recorder)
     return recorder
 
 
@@ -126,9 +133,9 @@ def test_homogeneous_auto_batch_is_indexed_as_one_operation(
     )
     assert response.status_code == 200, response.text
     payload = response.json()
-    _validate("UploadIndex", payload)
+    _validate("UploadPrepare", payload)
 
-    assert payload["operation"] == "index"
+    assert payload["operation"] == "prepare"
     assert payload["kb_name"] == "assignment-kb"
     assert payload["type"] == "assignment"
     assert payload["files"] == ["notes-a.txt", "notes-b.md"]
@@ -149,7 +156,7 @@ def test_homogeneous_auto_batch_is_indexed_as_one_operation(
 
     assert len(queued.calls) == 1
     assert queued.calls[0]["task_id"] == payload["task_id"]
-    assert queued.calls[0]["runner"] == "run_initialization_task"
+    assert queued.calls[0]["runner"] == "run_index_job"
     reservation = uploads.reservation_for(subject.knowledge_bases / "assignment-kb")
     assert reservation is not None and reservation["task_id"] == payload["task_id"]
 
@@ -163,7 +170,7 @@ def test_same_category_but_unknown_document_extension_falls_back_to_textbook(
     )
     assert response.status_code == 200, response.text
     payload = response.json()
-    _validate("UploadIndex", payload)
+    _validate("UploadPrepare", payload)
     assert payload["type"] == "textbook"
     assert payload["kb_name"] == "textbook-kb"
     assert (Path(subject.materials) / "textbook" / "script.py").is_file()
@@ -241,7 +248,7 @@ def test_explicit_non_lecture_keeps_the_manual_override_but_refuses_audio(
     )
     assert overridden.status_code == 200, overridden.text
     payload = overridden.json()
-    _validate("UploadIndex", payload)
+    _validate("UploadPrepare", payload)
     assert payload["type"] == "textbook"
     assert payload["kb_name"] == "textbook-kb"
     assert (Path(subject.materials) / "textbook" / "notes.txt").read_bytes() == b"manual"
@@ -317,7 +324,7 @@ def test_duplicate_names_in_one_batch_are_refused(
 
     legal = _upload(p1_route_client, subject.subject_id, legal_counterpart)
     assert legal.status_code == 200, legal.text
-    assert legal.json()["operation"] == "index"
+    assert legal.json()["operation"] == "prepare"
 
 
 @pytest.mark.parametrize(
@@ -363,10 +370,10 @@ def test_index_and_transcribe_responses_are_distinct(
     assert index_response.status_code == 200 and transcribe_response.status_code == 200
     index_payload = index_response.json()
     transcribe_payload = transcribe_response.json()
-    _validate("UploadIndex", index_payload)
+    _validate("UploadPrepare", index_payload)
     _validate("UploadTranscribe", transcribe_payload)
 
-    assert index_payload["operation"] == "index"
+    assert index_payload["operation"] == "prepare"
     assert "transcripts" not in index_payload
     assert "task_id" in index_payload and "kb_name" in index_payload
 

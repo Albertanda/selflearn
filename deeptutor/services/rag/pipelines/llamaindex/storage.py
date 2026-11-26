@@ -269,6 +269,7 @@ def clear_index_cache() -> None:
     """Drop all cached indexes (used by tests and after destructive edits)."""
     with _INDEX_CACHE_LOCK:
         _INDEX_CACHE.clear()
+        _RAW_INDEX_CACHE.clear()
 
 
 def prune_index_cache() -> int:
@@ -283,6 +284,52 @@ def retrieve_nodes(storage_dir: Path, query: str, *, top_k: int = 5) -> list[Any
     index = _cached_index(Path(storage_dir))
     retriever = retrievers.build_retriever(index, Path(storage_dir), top_k=top_k)
     return retriever.retrieve(query)
+
+
+_RAW_INDEX_CACHE: "OrderedDict[tuple[str, tuple[int, ...]], Any]" = OrderedDict()
+
+
+def _raw_index(storage_dir: Path) -> Any:
+    from llama_index.core.base.embeddings.base import BaseEmbedding
+
+    class NoImplicitEmbedding(BaseEmbedding):
+        def _get_query_embedding(self, query):
+            raise RuntimeError("implicit embedding forbidden")
+        async def _aget_query_embedding(self, query):
+            raise RuntimeError("implicit embedding forbidden")
+        def _get_text_embedding(self, text):
+            raise RuntimeError("implicit embedding forbidden")
+
+    key = (str(storage_dir.resolve()), _freshness_token(storage_dir))
+    with _INDEX_CACHE_LOCK:
+        if key in _RAW_INDEX_CACHE:
+            _RAW_INDEX_CACHE.move_to_end(key)
+            return _RAW_INDEX_CACHE[key]
+    index = vector_store.load_index(storage_dir, embed_model=NoImplicitEmbedding())
+    _validate_persisted_embeddings(index, storage_dir)
+    with _INDEX_CACHE_LOCK:
+        _RAW_INDEX_CACHE[key] = index
+        _RAW_INDEX_CACHE.move_to_end(key)
+        while len(_RAW_INDEX_CACHE) > _INDEX_CACHE_MAXSIZE:
+            _RAW_INDEX_CACHE.popitem(last=False)
+    return index
+
+
+def retrieve_ranked_nodes(storage_dir: Path, query: str, *, top_k: int = 15, vector_enabled: bool = True, query_embedding: list[float] | None = None) -> dict[str, Any]:
+    """Read raw vector/BM25 node paths without fusing across scales.
+
+    The loaded index is the same process-local cache used by ``retrieve_nodes``;
+    this read path never creates an index, embeds documents or invokes an LLM.
+    """
+    index = _raw_index(Path(storage_dir))
+    return retrievers.retrieve_ranked_paths(
+        index,
+        Path(storage_dir),
+        query,
+        top_k=top_k,
+        vector_enabled=vector_enabled,
+        query_embedding=query_embedding,
+    )
 
 
 def delete_kb_dir(kb_dir: Path) -> bool:

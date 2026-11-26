@@ -98,6 +98,34 @@ class RAGService:
             self.logger.info(f"Searching KB '{kb_name}' with query: {query[:50]}...")
             pipeline = self._get_pipeline(provider)
 
+            stale = self._subject_text_stale(kb_name)
+            if stale is not None:
+                result = {
+                    "query": query,
+                    "answer": (
+                        "这份材料的正文已人工修改，旧检索索引不能作为当前来源。"
+                        "请先显式重建检索索引。"
+                    ),
+                    "content": "",
+                    "sources": [],
+                    "provider": provider,
+                    "needs_reindex": True,
+                    "stale_text_revision": stale,
+                }
+                await self._emit_tool_event(
+                    event_sink,
+                    "status",
+                    "Subject text changed; retrieval index must be rebuilt.",
+                    {
+                        "provider": provider,
+                        "kb_name": kb_name,
+                        "trace_layer": "summary",
+                        "call_state": "error",
+                        "needs_reindex": True,
+                    },
+                )
+                return result
+
             await self._emit_tool_event(
                 event_sink,
                 "status",
@@ -165,6 +193,129 @@ class RAGService:
                 pass
 
             return result
+
+    async def raw_candidates(
+        self,
+        query: str,
+        kb_name: str,
+        *,
+        top_k: int = 15,
+        deadline_monotonic: float | None = None,
+    ) -> Dict[str, Any]:
+        """Read raw nodes from one library without generating an answer.
+
+        This keeps the existing ``search``/answer contract untouched while
+        giving subject-wide retrieval a provider-neutral, non-synthesising
+        seam. A provider that only implements the answer pipeline is reported
+        as ``unsupported`` rather than having its generated answer relabelled
+        as a raw source.
+        """
+        try:
+            provider = self._resolve_provider(kb_name)
+            if provider == "llamaindex" and provider not in self._pipelines:
+                from deeptutor.services.rag.pipelines.llamaindex.pipeline import LlamaIndexPipeline
+                pipeline = LlamaIndexPipeline(kb_base_dir=self.kb_base_dir, configure_settings=False)
+            else:
+                pipeline = self._get_pipeline(provider)
+        except Exception:
+            # A missing embedding configuration is a query capability gap, not
+            # permission to use another model or another library.
+            return {
+                "status": "unavailable",
+                "provider": "unavailable",
+                "signature": "unavailable",
+                "generation": "unavailable",
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": ["provider_unavailable"],
+                "candidates": [],
+            }
+        raw = getattr(pipeline, "raw_candidates", None)
+        if not callable(raw):
+            return {
+                "status": "unsupported",
+                "provider": provider,
+                "signature": "unsupported",
+                "generation": "unavailable",
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": ["raw_candidates_unsupported"],
+                "candidates": [],
+            }
+        stale = self._subject_text_stale(kb_name)
+        if stale is not None:
+            return {
+                "status": "unavailable",
+                "provider": provider,
+                "signature": "unavailable",
+                "generation": "unavailable",
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": ["source_text_changed"],
+                "candidates": [],
+            }
+        options = {"deadline_monotonic": deadline_monotonic} if deadline_monotonic is not None else {}
+        result = await raw(query=query, kb_name=kb_name, top_k=top_k, **options)
+        if not isinstance(result, dict):
+            return {
+                "status": "unavailable",
+                "provider": provider,
+                "signature": "unavailable",
+                "generation": "unavailable",
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": ["retrieval_failed"],
+                "candidates": [],
+            }
+        result["provider"] = provider
+        return result
+
+    def _subject_text_stale(self, kb_name: str) -> str | None:
+        """Block subject vectors when effective text is newer than the proof.
+
+        A global/non-subject KB has no subject index state and is untouched.
+        The check is on the query boundary, not dependent on a background
+        invalidation write, so a failed banner update cannot make an old vector
+        look current.
+        """
+        try:
+            from deeptutor.subjects import material_manifest, material_text
+
+            kb_dir = Path(self.kb_base_dir or "") / kb_name
+            state_path = material_manifest.index_state_path(kb_dir)
+            if not state_path.is_file() or kb_dir.parent.name != "knowledge_bases":
+                return None
+            subject_id = str(kb_dir.parent.parent.name)
+            state = material_manifest.load_index_state(
+                kb_dir,
+                subject_id=subject_id,
+                kb_name=kb_name,
+            )
+            if state is None:
+                return None
+            subject_id = str(state.get("subject_id") or "")
+            if not subject_id:
+                return None
+            from deeptutor.subjects import index_publications
+            if index_publications.entries(subject_id, kb_name=kb_name):
+                # The pipeline filters every returned node against these
+                # source receipts; one changed file does not disable siblings.
+                return None
+            if state.get("status") != "ready":
+                return "unavailable"
+            current = material_text.text_set_digest_for_kb(subject_id, kb_name)
+            if not current:
+                return "unavailable"
+            if state.get("text_set_digest"):
+                if current and state.get("text_set_digest") != current:
+                    return current
+                return None
+            if material_text.kb_has_user_edits(subject_id, kb_name):
+                return current
+            return None
+        except Exception:
+            # Never turn a proof-check failure into "the old vector is current".
+            return "unavailable"
 
     async def _emit_tool_event(
         self,

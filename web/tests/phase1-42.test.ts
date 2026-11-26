@@ -817,12 +817,14 @@ test("both existing pages delegate their actions to the tested helpers", () => {
   );
   for (const name of [
     "createSubjectAction",
-    "uploadSubjectMaterialAction",
     "deleteSubjectAction",
     "loadSubjectsView",
   ]) {
     assert.match(listPage, new RegExp(`${name}\\(`), name);
   }
+  // SUB-R1 moved explicit classification uploads into the detail workbench.
+  assert.doesNotMatch(listPage, /<AsrJobPanel/);
+  assert.match(listPage, /subject-detail-link/);
   for (const name of [
     "recordAttemptAction",
     "archiveEntryAction",
@@ -834,10 +836,24 @@ test("both existing pages delegate their actions to the tested helpers", () => {
   ]) {
     assert.match(detailPage, new RegExp(`${name}\\(`), name);
   }
-  assert.match(detailPage, /EXPORT_SCOPE_NOTE/);
-  assert.match(detailPage, /<AsrJobPanel/);
-  assert.match(detailPage, /mastery: number;/);
-  assert.match(detailPage, /<ExamPointDetect key=\{subjectId\}/);
+  assert.match(detailPage, /subjectUi\.exportScopeBody/);
+  assert.match(detailPage, /<LessonWorkspace/);
+  assert.match(detailPage, /<StudyIndexPanel/);
+  assert.match(detailPage, /<WrongBookPanel/);
+  const lectureWorkspace = readFileSync(
+    path.resolve("components/subjects/lectures/LectureWorkspace.tsx"),
+    "utf8",
+  );
+  assert.match(lectureWorkspace, /<AsrJobPanel/);
+  const wrongBookPanel = readFileSync(
+    path.resolve("components/subjects/wrongbook/WrongBookPanel.tsx"),
+    "utf8",
+  );
+  assert.match(wrongBookPanel, /mastery: number \| null/);
+  assert.match(wrongBookPanel, /wrongUnassessed/);
+  assert.doesNotMatch(detailPage, /<ExamPointDetect key=\{subjectId\}/);
+  assert.match(detailPage, /data-testid="legacy-exam-results"/);
+  assert.match(detailPage, /<ExamPointsPanel[^\n]+readOnly/);
 });
 
 // Coordinator acceptance: execute the actual page handlers with a minimal
@@ -848,6 +864,7 @@ function pageHarness(file: string, request: SubjectRequest, initialSubject = "a"
   let cursor = 0;
   let dirty = false;
   let subject = initialSubject;
+  let search = "";
   let tree: any;
   let effects: (() => void)[] = [];
   const timers: (() => void)[] = [];
@@ -874,6 +891,11 @@ function pageHarness(file: string, request: SubjectRequest, initialSubject = "a"
       if (!equal(slots[slot]?.deps, deps)) slots[slot] = { fn, deps };
       return slots[slot].fn;
     },
+    useMemo(fn: () => unknown, deps: unknown[]) {
+      const slot = cursor++;
+      if (!equal(slots[slot]?.deps, deps)) slots[slot] = { value: fn(), deps };
+      return slots[slot].value;
+    },
     useEffect(fn: () => void | (() => void), deps?: unknown[]) {
       const slot = cursor++;
       if (!equal(slots[slot]?.deps, deps)) {
@@ -886,17 +908,113 @@ function pageHarness(file: string, request: SubjectRequest, initialSubject = "a"
       }
     },
   };
-  const compiled = ts.transpileModule(readFileSync(path.resolve(file), "utf8"), {
+  const source = readFileSync(path.resolve(file), "utf8")
+    // Next.js only permits Page exports; expose the inner component to this
+    // harness in the test-only transpilation, never in production source.
+    + (file === DETAIL_PAGE ? "\nexport { SubjectDetailContent };\n" : "");
+  const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   });
   const mod = { exports: {} as { default?: () => unknown } };
+  const element = (type: string, props: Record<string, unknown>, children?: unknown) => ({
+    type, props: { ...props, children },
+  });
+  const tabCopy: Record<string, string> = {
+    "subjectUi.tabMaterials": "资料",
+    "subjectUi.tabStudy": "学习索引",
+    "subjectUi.tabWrong": "错题集",
+    "subjectUi.tabExam": "课堂录音",
+    "subjectUi.tabSummary": "画像与复习",
+  };
   const boundaryRequire = (name: string) => {
     if (name === "react") return hooks;
-    if (name === "next/navigation") return { useParams: () => ({ id: subject }) };
+    if (name === "next/navigation") return {
+      useParams: () => ({ id: subject }),
+      useRouter: () => ({
+        push: (href: string) => {
+          search = new URL(href, "http://local").searchParams.toString();
+        },
+        replace: (href: string) => {
+          search = new URL(href, "http://local").searchParams.toString();
+        },
+      }),
+      useSearchParams: () => new URLSearchParams(search),
+    };
     if (name === "next/link") return { __esModule: true, default: "a" };
-    if (name === "react-i18next") return { useTranslation: () => ({ t: (v: string) => v }) };
+    if (name === "react-i18next") return {
+      useTranslation: () => ({
+        t: (value: string, options?: Record<string, unknown>) => {
+          if (value === "subjectUi.reviewHint") {
+            return `review ${String(options?.term ?? "")}`;
+          }
+          return tabCopy[value] ?? value;
+        },
+      }),
+    };
     if (name === "@/lib/api") return { apiFetch: request };
+    if (name === "@/components/subjects/SubjectUiContext") return {
+      SubjectUiProvider: ({ children }: { children: React.ReactNode }) => children,
+      useSubjectUi: () => ({
+        hasDirty: false,
+        requestLeave: async () => true,
+        memoryRef: { current: new Map() },
+      }),
+    };
+    if (name === "@/hooks/useSubjectUiState") return {
+      useSubjectDraft: () => undefined,
+      useSubjectMemory: (_key: string, initial: unknown) => hooks.useState(initial),
+    };
+    if (name === "@/components/subjects/SubjectHeader") return {
+      __esModule: true,
+      default: (props: Record<string, unknown>) => element("header", {}, [
+        element("h1", {}, String(props.subjectName ?? "")),
+        element("button", {
+          className: "border px-3",
+          disabled: Boolean(props.busy),
+          onClick: props.onExport,
+        }, "导出科目资料"),
+      ]),
+    };
+    if (name === "@/components/subjects/SubjectSummaryPanel") return {
+      __esModule: true,
+      default: (props: any) => element("section", {}, [
+        element("textarea", {
+          value: props.profile?.goals ?? "",
+          onChange: (event: any) => props.onChange?.({ ...props.profile, goals: event.target.value }),
+        }),
+        element("button", { onClick: props.onSave }, "保存画像"),
+        element("button", { onClick: () => props.onReview?.("pdf") }, "生成 PDF"),
+        element("button", { onClick: () => props.onReview?.("docx") }, "生成 Word"),
+      ]),
+    };
     if (name === "@/components/subjects/AsrJobPanel") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/learning/CourseOutline") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/materials/MaterialsWorkbench") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/lectures/LessonWorkspace") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/study-index/StudyIndexPanel") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/wrongbook/WrongBookQuestionLink") {
+      return { __esModule: true, default: () => null };
+    }
+    if (name === "@/components/subjects/wrongbook/WrongBookPanel") {
+      return { __esModule: true, default: (props: any) => element("section", {}, [
+        ...(props.entries ?? []).map((entry: any) => element("div", { key: entry.id }, [
+          entry.question,
+          element("button", { onClick: () => props.onRecord?.(entry.id, true) }, "记录答对"),
+        ])),
+        (props.entries ?? []).length === 0 ? "暂无错题" : null,
+      ]) };
+    }
+    if (name === "@/components/subjects/lectures/ExamPointsPanel") {
       return { __esModule: true, default: () => null };
     }
     if (name === "@/lib/subject-results") return require("../lib/subject-results");
@@ -905,14 +1023,19 @@ function pageHarness(file: string, request: SubjectRequest, initialSubject = "a"
   new Function("require", "module", "exports", "window", "document", "URL", "setInterval", "clearInterval", compiled.outputText)(
     boundaryRequire, mod, mod.exports,
     { open: (url: string) => downloads.push(url), setTimeout: (fn: () => void) => fn() },
-    {body:{appendChild:()=>{}},createElement:()=>({href:"",download:"",click(){downloads.push(this.download);},remove(){}})},
+    {getElementById:()=>null,body:{appendChild:()=>{}},createElement:()=>({href:"",download:"",click(){downloads.push(this.download);},remove(){}})},
     {createObjectURL:()=>"blob:test-owned-download",revokeObjectURL:()=>{}},
     (fn: () => void) => { timers.push(fn); return timers.length; }, () => {},
   );
   function render() {
     for (let i = 0; i < 20; i += 1) {
       dirty = false; cursor = 0; effects = [];
-      tree = mod.exports.default!();
+      const detailComponent = (mod.exports as {
+        SubjectDetailContent?: (props: { subjectId: string }) => unknown;
+      }).SubjectDetailContent;
+      tree = file === DETAIL_PAGE && detailComponent
+        ? detailComponent({ subjectId: subject })
+        : mod.exports.default!();
       effects.forEach((fn) => fn());
       if (!dirty) return tree;
     }
@@ -921,12 +1044,14 @@ function pageHarness(file: string, request: SubjectRequest, initialSubject = "a"
   function all(node: any): any[] {
     if (Array.isArray(node)) return node.flatMap((item) => all(item));
     if (!node || typeof node !== "object" || !node.props) return [];
+    if (typeof node.type === "function") return all(node.type(node.props));
     return [node, ...all(node.props.children)];
   }
   function text(node: any): string {
     if (Array.isArray(node)) return node.map((item) => text(item)).join("");
     if (node == null || typeof node === "boolean") return "";
     if (typeof node !== "object") return String(node);
+    if (typeof node.type === "function") return text(node.type(node.props));
     return text(node.props?.children);
   }
   return {
@@ -952,6 +1077,7 @@ const response = (body: unknown, status = 200) =>
 
 function detailReplies(url: string, goals = "") {
   if (url.startsWith("/api/outputs/")) return new Response(Buffer.concat([Buffer.from("PK\x03\x04"),Buffer.alloc(30)]));
+  if (/\/api\/v1\/subjects\/[^/]+$/.test(url)) return response({ subject: { id: "a", name: "真实科目名" }, revision: "legacy:x" });
   if (url.endsWith("/knowledge")) return response({ knowledge: [] });
   if (url.endsWith("/wrong-book")) return response({ entries: [] });
   if (url.endsWith("/exam-points")) return response({ points: [] });
@@ -1009,31 +1135,15 @@ test("acceptance: real list rendering keeps knowledge type and progress", async 
   assert.match(h.text(), /textbook/); assert.match(h.text(), /37%/); h.unmount();
 });
 
-test("acceptance: real upload handler reads status only from its own subject", async () => {
-  const h = pageHarness(LIST_PAGE, async (input, init) => {
-    const url = String(input);
-    if (init?.method === "POST") return response({ operation: "index", kb_name: "same", documents: 2 });
-    if (url.endsWith("/subjects")) return response({ subjects: [{ id: "b", name: "B" }, { id: "a", name: "A" }] });
-    return response({ knowledge: [{ kb_name: "same", type: "textbook", documents: 2,
-      status: { status: "ready", image_coverage_warning: url.includes("/b/") ? "OTHER-SUBJECT" : "OWN-SUBJECT" } }] });
-  });
+test("acceptance: list renders a detail entry and no recording upload block", async () => {
+  const h = pageHarness(LIST_PAGE, async (url) => String(url).endsWith("/subjects")
+    ? response({ subjects: [{ id: "a", name: "A" }] })
+    : response({ knowledge: [] }));
   h.render(); await h.settle();
-  await h.find((n) => n.type === "input" && n.props.id === "file-a").props.onChange({ target: { files: [new File(["a"], "a.txt")] } });
-  h.render(); assert.match(h.text(), /OWN-SUBJECT/); assert.doesNotMatch(h.text(), /OTHER-SUBJECT/); h.unmount();
-});
-
-test("acceptance: the real upload file input is disabled while its request runs", async () => {
-  let finish!: (value: Response) => void;
-  const h = pageHarness(LIST_PAGE, async (input, init) => {
-    if (init?.method === "POST") return new Promise<Response>((resolve) => { finish = resolve; });
-    return String(input).endsWith("/subjects") ? response({ subjects: [{ id: "a", name: "A" }] }) : response({ knowledge: [] });
-  });
-  h.render(); await h.settle();
-  const running = h.find((n) => n.type === "input" && n.props.id === "file-a").props.onChange({ target: { files: [new File(["a"], "a.txt")] } });
-  h.render();
-  const disabled = h.find((n) => n.type === "input" && n.props.id === "file-a").props.disabled;
-  finish(response({ operation: "index", documents: 1 })); await running; h.unmount();
-  assert.equal(disabled, true);
+  const detail = h.find((n) => n.props?.["data-testid"] === "subject-detail-link");
+  assert.ok(detail);
+  assert.equal(h.text().includes("课堂录音转写"), false);
+  h.unmount();
 });
 
 test("acceptance: switching subjects resets profile when the new profile read fails", async () => {
@@ -1042,7 +1152,7 @@ test("acceptance: switching subjects resets profile when the new profile read fa
     if (url.includes("/b/") && url.endsWith("/profile")) return response({}, 503);
     return detailReplies(url, url.includes("/a/") ? "PRIVATE-A-GOAL" : "");
   });
-  h.render(); await h.settle(); h.click("画像"); h.render();
+  h.render(); await h.settle(); await h.click("画像与复习"); h.render();
   assert.equal(h.find((n) => n.type === "textarea").props.value, "PRIVATE-A-GOAL");
   h.switchSubject("b"); await h.settle();
   assert.equal(h.find((n) => n.type === "textarea").props.value, ""); h.unmount();
@@ -1057,7 +1167,7 @@ for (const mode of ["export", "review-pack"] as const) {
       return detailReplies(url);
     });
     h.render(); await h.settle();
-    if (mode === "review-pack") { h.click("复习包"); h.render(); h.click("生成 PDF"); }
+    if (mode === "review-pack") { await h.click("画像与复习"); h.render(); h.click("生成 PDF"); }
     else h.click("导出科目资料");
     h.switchSubject("b"); await h.settle();
     finish(response({ url: "/api/outputs/subjects/a/result.zip" })); await h.settle();
@@ -1089,7 +1199,7 @@ test("acceptance: a failed detail panel refresh preserves its last successful da
     }
     return detailReplies(url);
   });
-  h.render(); await h.settle(); h.click("错题集"); h.render();
+  h.render(); await h.settle(); await h.click("错题集"); h.render();
   assert.match(h.text(), /KEEP-QUESTION/); h.click("记录答对"); await h.settle();
   assert.match(h.text(), /KEEP-QUESTION/); assert.doesNotMatch(h.text(), /暂无错题/); h.unmount();
 });

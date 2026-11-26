@@ -1,0 +1,71 @@
+"""Pure multi-subject learning contracts for SL-01.
+
+The package deliberately has no import-time filesystem, network, settings or
+model access.  ``contracts`` contains only wire shapes and validators;
+persistence lives in :mod:`deeptutor.subjects.learning.repository` and is
+imported explicitly by its consumers.
+"""
+
+from .contracts import (  # noqa: F401
+    API_ROUTES,
+    COMMAND_ACTIONS,
+    SCHEMA_REGISTRY,
+    SCHEMA_VERSION,
+    ContractCode,
+    ContractViolation,
+    canonical_json,
+    validate_command_envelope,
+    validate_concept,
+    validate_content_part,
+    validate_course_node,
+    validate_course_tree,
+    validate_generation,
+    validate_identity,
+    validate_material_binding,
+    validate_material_learning_meta,
+    validate_migration_preview,
+    validate_parse_plan,
+    validate_pipeline_run,
+    validate_query_result,
+    validate_question,
+    validate_relation,
+    validate_relation_graph,
+    validate_rerank_request,
+    validate_rerank_result,
+    validate_source_ref,
+    validate_subject_query,
+    validate_unit_quality,
+    validate_work_signature,
+)
+
+__all__ = [
+    "API_ROUTES",
+    "COMMAND_ACTIONS",
+    "SCHEMA_REGISTRY",
+    "SCHEMA_VERSION",
+    "ContractCode",
+    "ContractViolation",
+    "canonical_json",
+    "validate_command_envelope",
+    "validate_concept",
+    "validate_content_part",
+    "validate_course_node",
+    "validate_course_tree",
+    "validate_generation",
+    "validate_identity",
+    "validate_material_binding",
+    "validate_material_learning_meta",
+    "validate_migration_preview",
+    "validate_parse_plan",
+    "validate_pipeline_run",
+    "validate_question",
+    "validate_query_result",
+    "validate_relation",
+    "validate_relation_graph",
+    "validate_rerank_request",
+    "validate_rerank_result",
+    "validate_source_ref",
+    "validate_subject_query",
+    "validate_unit_quality",
+    "validate_work_signature",
+]

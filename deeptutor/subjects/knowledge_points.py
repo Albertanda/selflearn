@@ -14,6 +14,7 @@ import time
 import uuid
 
 from deeptutor.subjects import json_store, store
+from deeptutor.subjects.learning import publication_transactions
 
 KNOWLEDGE_POINTS_NAME = "knowledge_points.json"
 
@@ -69,8 +70,11 @@ def _validate(points: list[dict], source: Path) -> list[dict]:
 
 def load(subject_id: str) -> list[dict]:
     """Load the collection; ``[]`` only when the file does not exist."""
+    publication_transactions.assert_readable(subject_id)
     path = _path(subject_id)
-    return _validate(json_store.read_list(path), path)
+    result = _validate(json_store.read_list(path), path)
+    publication_transactions.assert_readable(subject_id)
+    return result
 
 
 def _save(subject_id: str, points: list[dict]) -> None:
@@ -123,6 +127,7 @@ def add_point(subject_id: str, *, name: str, path: str = "", source: str = "manu
 
     d = store.subject_dir(subject_id)
     with store.subject_transaction(subject_id, directory=d) as tx:
+        publication_transactions.recover_pending(subject_id)
         file_path = tx.path(KNOWLEDGE_POINTS_NAME)
         points = _validate(tx.read_list(file_path), file_path)
         existing = next((p for p in points if p.get("name") == cleaned), None)
@@ -143,6 +148,7 @@ def add_many(subject_id: str, names: list[str], path: str = "", source: str = "l
 
     d = store.subject_dir(subject_id)
     with store.subject_transaction(subject_id, directory=d) as tx:
+        publication_transactions.recover_pending(subject_id)
         file_path = tx.path(KNOWLEDGE_POINTS_NAME)
         points = _validate(tx.read_list(file_path), file_path)
         by_name = {p.get("name"): p for p in points}
@@ -188,6 +194,7 @@ def _link(subject_id: str, kp: str, linked_id: str, key: str) -> dict | None:
 
     d = store.subject_dir(subject_id)
     with store.subject_transaction(subject_id, directory=d) as tx:
+        publication_transactions.recover_pending(subject_id)
         file_path = tx.path(KNOWLEDGE_POINTS_NAME)
         points = _validate(tx.read_list(file_path), file_path)
         for point in points:
@@ -333,6 +340,7 @@ def build_from_sources(subject_id: str) -> dict:
     d = store.subject_dir(subject_id)
     created = 0
     with store.subject_transaction(subject_id, directory=d) as tx:
+        publication_transactions.recover_pending(subject_id)
         file_path = tx.path(KNOWLEDGE_POINTS_NAME)
         points = _validate(tx.read_list(file_path), file_path)
 

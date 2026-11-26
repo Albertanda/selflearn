@@ -592,7 +592,9 @@ def _resolve_subject(
         projection = subject_kb_status(subject_id, kb_name, record=record)
         status = str(projection.get("status") or "")
         recorded = _recorded_manager_state(subject_id, kb_name)
-        if status != "ready" or recorded in _BLOCKING_MANAGER_STATES:
+        from deeptutor.subjects import index_publications
+        has_current_sources = bool(index_publications.entries(subject_id, kb_name=kb_name))
+        if (status != "ready" or recorded in _BLOCKING_MANAGER_STATES) and not has_current_sources:
             # Either the source/index projection says the published index is not
             # current, or the runtime recorded a failed attempt. Both mean "not
             # queryable now"; neither may be reported as ready.

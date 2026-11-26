@@ -99,7 +99,7 @@ def test_load_does_not_sync_existing_active_profiles_from_dotenv(tmp_path: Path)
     assert emb_model["dimension"] == "3072"
 
 
-def test_load_recovers_invalid_catalog_with_defaults(tmp_path: Path):
+def test_load_projects_defaults_without_rewriting_invalid_catalog(tmp_path: Path):
     catalog_path = tmp_path / "model_catalog.json"
     catalog_path.write_text("{not-json", encoding="utf-8")
 
@@ -114,10 +114,11 @@ def test_load_recovers_invalid_catalog_with_defaults(tmp_path: Path):
         "imagegen",
         "videogen",
         "vision",
+        "rerank",
     }
     assert set(catalog["services"]) == expected_services
-    saved = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert set(saved["services"]) == expected_services
+    # A read must never turn a corrupt file into a persisted empty catalog.
+    assert catalog_path.read_text(encoding="utf-8") == "{not-json"
 
 
 def _gemini_embedding_catalog(path: Path, model: str) -> Path:
@@ -178,7 +179,7 @@ def test_load_keeps_older_gemini_embedding_models_on_the_openai_path(tmp_path: P
     )
 
 
-def test_load_persists_normalized_active_ids(tmp_path: Path):
+def test_load_projects_normalized_active_ids_without_writing(tmp_path: Path):
     catalog_path = tmp_path / "model_catalog.json"
     catalog_path.write_text(
         json.dumps(
@@ -210,14 +211,23 @@ def test_load_persists_normalized_active_ids(tmp_path: Path):
         encoding="utf-8",
     )
 
-    ModelCatalogService(path=catalog_path).load()
+    service = ModelCatalogService(path=catalog_path)
+    catalog = service.load()
 
-    saved = json.loads(catalog_path.read_text(encoding="utf-8"))
-    llm = saved["services"]["llm"]
+    llm = catalog["services"]["llm"]
     assert llm["active_profile_id"] == "llm-profile-a"
     assert llm["active_model_id"] == "llm-model-a"
-    assert saved["services"]["embedding"]["profiles"] == []
-    assert saved["services"]["search"]["profiles"] == []
+    assert catalog["services"]["embedding"]["profiles"] == []
+    assert catalog["services"]["search"]["profiles"] == []
+    assert catalog["services"]["rerank"]["enabled"] is False
+    # The read-only projection did not rewrite the old active ids.
+    on_disk = json.loads(catalog_path.read_text(encoding="utf-8"))
+    assert on_disk["services"]["llm"]["active_profile_id"] == "missing-profile"
+    # Explicit persistence still normalizes and writes the projected values.
+    service.save(catalog)
+    saved = json.loads(catalog_path.read_text(encoding="utf-8"))
+    assert saved["services"]["llm"]["active_profile_id"] == "llm-profile-a"
+    assert saved["services"]["llm"]["active_model_id"] == "llm-model-a"
 
 
 def test_update_serializes_concurrent_catalog_mutations(tmp_path: Path):

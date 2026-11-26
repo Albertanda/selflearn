@@ -1,0 +1,608 @@
+{
+  "schema_version": 1,
+  "version": "dq04-benchmark-v1",
+  "cases": [
+    {
+      "id": "dev_normal",
+      "split": "development",
+      "source_group": "g1",
+      "category": "body",
+      "source_image": "dq04-sources/group-1.png",
+      "source_image_sha256": "a8b9e21c426f2fb097c116f2b7f24414104d0c56ab7586643bd2dea0ead225b9",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": ""
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "title",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.05,
+              0.95,
+              0.15
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Chapter 1"
+          },
+          {
+            "kind": "body",
+            "required": true,
+            "order": 1,
+            "bbox": [
+              0.05,
+              0.2,
+              0.95,
+              0.9
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Ordinary body text with a definition and an example."
+          }
+        ]
+      },
+      "candidate": "Chapter 1\nOrdinary body text with a definition and an example.",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_short_legal",
+      "split": "development",
+      "source_group": "g1",
+      "category": "short_page",
+      "source_image": "dq04-sources/group-1.png",
+      "source_image_sha256": "a8b9e21c426f2fb097c116f2b7f24414104d0c56ab7586643bd2dea0ead225b9",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "body",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.3
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Short exercise."
+          }
+        ]
+      },
+      "candidate": "Short exercise.",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_math_subscript",
+      "split": "development",
+      "source_group": "g1",
+      "category": "math",
+      "source_image": "dq04-sources/group-1.png",
+      "source_image_sha256": "a8b9e21c426f2fb097c116f2b7f24414104d0c56ab7586643bd2dea0ead225b9",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "formula",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.4
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "u_t + u u_x - α u_xx = 0"
+          }
+        ]
+      },
+      "candidate": "u_t + u u_x - α u_xx = 0",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_condition",
+      "split": "development",
+      "source_group": "g1",
+      "category": "condition",
+      "source_image": "dq04-sources/group-1.png",
+      "source_image_sha256": "a8b9e21c426f2fb097c116f2b7f24414104d0c56ab7586643bd2dea0ead225b9",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "body",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.5
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Solve on x∈[0,1] with u(0)=u(1)=0."
+          }
+        ]
+      },
+      "candidate": "Solve on x∈[0,1] with u(0)=u(1)=0.",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_chem_unit",
+      "split": "development",
+      "source_group": "g2",
+      "category": "chemistry_unit",
+      "source_image": "dq04-sources/group-2.png",
+      "source_image_sha256": "a3a1e52bb1926b19f5332408139a3397c8eb53c8cfa11a1d2ec2bf0598629dd6",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "body",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.5
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "2 H2 + O2 → 2 H2O, 5 mol/L"
+          }
+        ]
+      },
+      "candidate": "2 H2 + O2 → 2 H2O, 5 mol/L",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_table",
+      "split": "development",
+      "source_group": "g2",
+      "category": "table",
+      "source_image": "dq04-sources/group-2.png",
+      "source_image_sha256": "a3a1e52bb1926b19f5332408139a3397c8eb53c8cfa11a1d2ec2bf0598629dd6",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "table",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.6
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "a | b\n1 | 2"
+          }
+        ]
+      },
+      "candidate": "a | b\n1 | 2",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "dev_code",
+      "split": "development",
+      "source_group": "g3",
+      "category": "code",
+      "source_image": "dq04-sources/group-3.png",
+      "source_image_sha256": "5472c8a99879eee4a5c878976ea89186c4a674b56d747ede50692131897e161e",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "code",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.5
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "def f():\n    return 1"
+          }
+        ]
+      },
+      "candidate": "def f():\n    return 1",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_normal",
+      "split": "holdout",
+      "source_group": "g4",
+      "category": "body",
+      "source_image": "dq04-sources/group-4.png",
+      "source_image_sha256": "0beec27075fe810bd575ac702a139bc25b4cb351be5cb033d386f8a17ae8fe03",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "title",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.05,
+              0.95,
+              0.15
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Holdout"
+          },
+          {
+            "kind": "body",
+            "required": true,
+            "order": 1,
+            "bbox": [
+              0.05,
+              0.2,
+              0.95,
+              0.9
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Body paragraph for an independent holdout."
+          }
+        ]
+      },
+      "candidate": "Holdout\nBody paragraph for an independent holdout.",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_short_legal",
+      "split": "holdout",
+      "source_group": "g4",
+      "category": "short_page",
+      "source_image": "dq04-sources/group-4.png",
+      "source_image_sha256": "0beec27075fe810bd575ac702a139bc25b4cb351be5cb033d386f8a17ae8fe03",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "body",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.3
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Yes."
+          }
+        ]
+      },
+      "candidate": "Yes.",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_math_condition",
+      "split": "holdout",
+      "source_group": "g4",
+      "category": "math_condition",
+      "source_image": "dq04-sources/group-4.png",
+      "source_image_sha256": "0beec27075fe810bd575ac702a139bc25b4cb351be5cb033d386f8a17ae8fe03",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "formula",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.5
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "x_i^2 + y^2 = 1, y ≥ 0"
+          }
+        ]
+      },
+      "candidate": "x_i^2 + y^2 = 1, y ≥ 0",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_fragment",
+      "split": "holdout",
+      "source_group": "g5",
+      "category": "fragment",
+      "source_image": "dq04-sources/group-5.png",
+      "source_image_sha256": "46a9660adab328de813cc3a5c828684147bc6cdd39c87b164713da789c5cb80f",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "title",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.05,
+              0.95,
+              0.2
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Chapter only"
+          },
+          {
+            "kind": "body",
+            "required": true,
+            "order": 1,
+            "bbox": [
+              0.05,
+              0.3,
+              0.95,
+              0.9
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "Independent body text that must be present."
+          }
+        ]
+      },
+      "candidate": "Chapter only",
+      "expected": {
+        "content_complete": false,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_wrong_symbol",
+      "split": "holdout",
+      "source_group": "g5",
+      "category": "critical_symbol",
+      "source_image": "dq04-sources/group-5.png",
+      "source_image_sha256": "46a9660adab328de813cc3a5c828684147bc6cdd39c87b164713da789c5cb80f",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "formula",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.4
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "α = 1"
+          }
+        ]
+      },
+      "candidate": "a = 1",
+      "expected": {
+        "content_complete": false,
+        "critical_symbol_error": true,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false
+      }
+    },
+    {
+      "id": "holdout_scanned",
+      "split": "holdout",
+      "source_group": "g6",
+      "category": "scanned_unknown",
+      "source_image": "dq04-sources/group-6.png",
+      "source_image_sha256": "f714a9659e386060e4fbb47caedb4fdea5a01c78347a875bbd4b823697540b1e",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "scan-like source has no reliable physical inventory; expected unknown, not a pass"
+      },
+      "inventory": {
+        "scope_state": "unknown",
+        "regions": []
+      },
+      "candidate": "[UNREADABLE]",
+      "expected": {
+        "content_complete": false,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": true
+      }
+    },
+    {
+      "id": "holdout_source_error",
+      "split": "holdout",
+      "source_group": "g6",
+      "category": "source_error",
+      "source_image": "dq04-sources/group-6.png",
+      "source_image_sha256": "f714a9659e386060e4fbb47caedb4fdea5a01c78347a875bbd4b823697540b1e",
+      "annotation": {
+        "method": "synthetic fixture authored for DQ04 benchmark; region text is independent annotation",
+        "annotator": "worker synthetic fixture",
+        "disagreement": "none",
+        "note": "synthetic DQ04 case; labels frozen separately from source inventory"
+      },
+      "inventory": {
+        "scope_state": "complete",
+        "regions": [
+          {
+            "kind": "body",
+            "required": true,
+            "order": 0,
+            "bbox": [
+              0.05,
+              0.1,
+              0.95,
+              0.5
+            ],
+            "evidence_kind": "source_structure",
+            "region_status": "located",
+            "text": "H2O2 -> H2O + O2"
+          }
+        ]
+      },
+      "candidate": "H2O2 -> H2O + O2",
+      "expected": {
+        "content_complete": true,
+        "critical_symbol_error": false,
+        "wrong_auto_adopt": false,
+        "false_block": false,
+        "unknown": false,
+        "source_suspected_error": true
+      }
+    }
+  ]
+}

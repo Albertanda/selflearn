@@ -88,6 +88,7 @@ const SERVICE_LABEL: Record<ServiceName, string> = {
   imagegen: "Image Generation",
   videogen: "Video Generation",
   vision: "Vision",
+  rerank: "Rerank (optional)",
 };
 
 export function ServiceConfigEditor({ service }: { service: ServiceName }) {
@@ -173,7 +174,7 @@ export function ServiceConfigEditor({ service }: { service: ServiceName }) {
   }
 
   const discoveryService: DiscoveryService =
-    service === "search" ? "llm" : service;
+    service === "search" || service === "rerank" ? "llm" : service;
   const savedProfile =
     service === "search" || !activeProfile
       ? null
@@ -1075,6 +1076,13 @@ export function ServiceConfigEditor({ service }: { service: ServiceName }) {
                         />
                       </div>
                     )}
+                    {(service === "stt" || service === "tts") && activeProfile?.binding === "deepseek" && (
+                      <p className="sm:col-span-2 text-[11px] text-[var(--muted-foreground)]" data-testid="deepseek-voice-hint">
+                        {t(service === "stt"
+                          ? "DeepSeek detects language automatically. Each request supports up to 120 seconds; lecture recordings are split automatically."
+                          : "DeepSeek uses a fixed speech service. The service identifier is local and is not sent as a model parameter.")}
+                      </p>
+                    )}
                     {service === "tts" && (
                       <>
                         <div>
@@ -1087,11 +1095,13 @@ export function ServiceConfigEditor({ service }: { service: ServiceName }) {
                             onChange={(e) =>
                               updateModelField(service, "voice", e.target.value)
                             }
-                            placeholder="alloy"
+                            placeholder={activeProfile?.binding === "deepseek" ? "stella" : "alloy"}
                           />
                           <p className="mt-1.5 text-[11px] text-[var(--muted-foreground)]">
                             {t(
-                              "Provider-specific voice name, e.g. alloy (OpenAI) or model:voice (SiliconFlow).",
+                              activeProfile?.binding === "deepseek"
+                                ? "DeepSeek voices: stella (female), tide (male)."
+                                : "Provider-specific voice name, e.g. alloy (OpenAI) or model:voice (SiliconFlow).",
                             )}
                           </p>
                         </div>
@@ -1102,7 +1112,7 @@ export function ServiceConfigEditor({ service }: { service: ServiceName }) {
                           <div className="relative">
                             <select
                               className={selectClass}
-                              value={activeModel.response_format || "mp3"}
+                              value={activeModel.response_format || (activeProfile?.binding === "deepseek" ? "wav" : "mp3")}
                               onChange={(e) =>
                                 updateModelField(
                                   service,
@@ -1111,7 +1121,7 @@ export function ServiceConfigEditor({ service }: { service: ServiceName }) {
                                 )
                               }
                             >
-                              {["mp3", "wav", "opus", "aac", "flac", "pcm"].map(
+                              {(activeProfile?.binding === "deepseek" ? ["wav", "pcm"] : ["mp3", "wav", "opus", "aac", "flac", "pcm"]).map(
                                 (fmt) => (
                                   <option
                                     className={selectOptionClass}
@@ -1858,6 +1868,7 @@ function ProfileFields({
               }
               if (service === "tts" && match?.default_voice) {
                 updateModelField(service, "voice", match.default_voice);
+                updateModelField(service, "response_format", match.default_response_format || "mp3");
               }
             }}
           >

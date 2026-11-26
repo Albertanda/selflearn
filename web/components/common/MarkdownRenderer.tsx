@@ -15,6 +15,9 @@ export interface MarkdownRendererProps {
   enableCode?: boolean;
   enableMermaid?: boolean;
   allowHtml?: boolean;
+  subjectTypography?: boolean;
+  /** Render image alt text without creating image/network elements. */
+  disableImages?: boolean;
   /**
    * When true, top-level block elements receive a `data-source-line` attribute
    * pointing at their starting line in the original markdown source. Useful for
@@ -69,7 +72,9 @@ export default function MarkdownRenderer({
   enableCode,
   enableMermaid,
   allowHtml,
+  subjectTypography,
   trackSourceLines,
+  disableImages = false,
 }: MarkdownRendererProps) {
   const resolvedEnableMath = enableMath ?? detectMathContent(content);
   const resolvedEnableCode = enableCode ?? detectCodeContent(content);
@@ -94,6 +99,7 @@ export default function MarkdownRenderer({
         content={content}
         className={className}
         variant={variant}
+        disableImages={disableImages}
       />
     );
   }
@@ -106,8 +112,10 @@ export default function MarkdownRenderer({
       enableMath={resolvedEnableMath}
       enableCode={resolvedEnableCode}
       enableMermaid={resolvedEnableMermaid}
+      subjectTypography={subjectTypography}
       allowHtml={resolvedAllowHtml}
       trackSourceLines={trackSourceLines}
+      disableImages={disableImages}
     />
   );
 }

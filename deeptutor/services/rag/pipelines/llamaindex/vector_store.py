@@ -250,7 +250,7 @@ def detect_backend(storage_dir: Path) -> str:
     return BACKEND_SIMPLE if head[:1] == b"{" else BACKEND_FAISS
 
 
-def load_index(storage_dir: Path) -> Any:
+def load_index(storage_dir: Path, *, embed_model: Any = None) -> Any:
     """Load a persisted index for retrieval.
 
     FAISS-persisted versions load their binary index directly. Legacy
@@ -271,10 +271,10 @@ def load_index(storage_dir: Path) -> Any:
         context = StorageContext.from_defaults(
             persist_dir=str(storage_dir), vector_store=vector_store
         )
-        return load_index_from_storage(context)
+        return load_index_from_storage(context, **({"embed_model": embed_model} if embed_model is not None else {}))
 
     context = StorageContext.from_defaults(persist_dir=str(storage_dir))
-    return load_index_from_storage(context)
+    return load_index_from_storage(context, **({"embed_model": embed_model} if embed_model is not None else {}))
 
 
 __all__ = [

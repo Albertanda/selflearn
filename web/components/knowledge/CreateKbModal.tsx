@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -435,7 +437,7 @@ export default function CreateKbModal({
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
             <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed">
-              {error}
+              {localizeUiText(error, t)}
             </pre>
           </div>
         )}
@@ -579,7 +581,7 @@ function NewModeFields({
                   ) : null}
                 </div>
                 <span className="text-[11.5px] leading-snug text-[var(--muted-foreground)]">
-                  {p.description}
+                  {localizeUiText(p.description, t)}
                 </span>
               </button>
             );
@@ -751,7 +753,7 @@ function ServerProbeVerdict({
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           {t("Could not connect")}
         </span>
-        {probe.error && <p className="mt-1 leading-relaxed">{probe.error}</p>}
+        {probe.error && <p className="mt-1 leading-relaxed">{localizeUiText(probe.error, t)}</p>}
       </div>
     );
   }
@@ -847,7 +849,7 @@ function LinkModeFields({
                   ) : null}
                 </div>
                 <span className="text-[11.5px] leading-snug text-[var(--muted-foreground)]">
-                  {p.description}
+                  {localizeUiText(p.description, t)}
                 </span>
               </button>
             );
@@ -910,7 +912,7 @@ function ProbeVerdict({ probe, t }: { probe: LinkedFolderProbe; t: TFn }) {
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           {t("This folder can't be linked")}
         </span>
-        {probe.error && <p className="mt-1 leading-relaxed">{probe.error}</p>}
+        {probe.error && <p className="mt-1 leading-relaxed">{localizeUiText(probe.error, t)}</p>}
       </div>
     );
   }

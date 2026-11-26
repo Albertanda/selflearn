@@ -1,5 +1,7 @@
 "use client";
 
+import { knowledgeStatusLabel } from "@/lib/localize-ui";
+
 import dynamic from "next/dynamic";
 import { apiFetch } from "@/lib/api";
 import {
@@ -2190,7 +2192,7 @@ export default function ChatPage() {
               >
                 <div className="font-medium">
                   {t(
-                    "部分知识库本轮不可检索",
+                    "Some knowledge bases are unavailable this turn",
                     "Some knowledge bases are unavailable this turn",
                   )}
                 </div>
@@ -2198,7 +2200,7 @@ export default function ChatPage() {
                   {subjectKbWarnings.slice(0, 5).map((warning) => (
                     <li key={`${warning.kbRef}:${warning.status}`}>
                       <span className="font-mono">{warning.kbRef}</span>
-                      {warning.status ? ` — ${warning.status}` : ""}
+                      {warning.status ? ` — ${knowledgeStatusLabel(warning.status, t)}` : ""}
                     </li>
                   ))}
                 </ul>

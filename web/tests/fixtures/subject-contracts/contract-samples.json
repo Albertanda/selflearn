@@ -1,0 +1,788 @@
+{
+  "budget": {
+    "deadline_at": "2026-11-04T01:00:00Z",
+    "max_concurrency": 1,
+    "max_input_tokens": 1000,
+    "max_output_tokens": 200,
+    "max_single_output": 100,
+    "max_wire_calls": 2
+  },
+  "budget_settings": {
+    "learning_index": {
+      "deadline_seconds": 86400,
+      "max_concurrency": 2,
+      "max_input_tokens": 8000000,
+      "max_output_tokens": 524288,
+      "max_single_output": 4096,
+      "max_wire_calls": 128,
+      "mode": "limited",
+      "version": 2
+    },
+    "retrieval_index": {
+      "deadline_seconds": 86400,
+      "max_concurrency": 1,
+      "max_input_tokens": 16000000,
+      "max_output_tokens": 1048576,
+      "max_single_output": 16384,
+      "max_wire_calls": 256,
+      "mode": "limited",
+      "version": 2
+    },
+    "revision": "bset_default",
+    "revision_basis": "dddddddddddddddddddddddddddddddd",
+    "schema_version": 1,
+    "updated_at": null
+  },
+  "command": {
+    "action": "organize",
+    "expected_revision": "subrev_1",
+    "payload": {
+      "course_node_ids": [
+        "nod_science"
+      ]
+    },
+    "request_id": "11111111-1111-4111-8111-111111111111",
+    "schema_version": 1
+  },
+  "concept": {
+    "aliases": [
+      {
+        "evidence": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "479271b8e95b72c87432536cba13e1598dfa8c88f25900f73ab726ac79a136f4",
+            "locator": {
+              "kind": "page",
+              "page": 1
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "free fall",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "language": "en",
+        "literal": "free fall",
+        "origin": "source_explicit",
+        "review_state": "confirmed"
+      }
+    ],
+    "course_node_ids": [
+      "nod_science"
+    ],
+    "descriptions": [
+      {
+        "completeness": "complete",
+        "id": "part_desc",
+        "kind": "text",
+        "source_refs": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "38717b5a58560d39c5097365c5c9d78002aa4c59cd57c05dfd49f5398450a213",
+            "locator": {
+              "end": 30,
+              "kind": "text_range",
+              "start": 0
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "A source-grounded description.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "text": "A source-grounded description."
+      }
+    ],
+    "display_name": "conservation of energy",
+    "evidence": [
+      {
+        "block_id": "blk_1",
+        "content_hash": "479271b8e95b72c87432536cba13e1598dfa8c88f25900f73ab726ac79a136f4",
+        "locator": {
+          "kind": "page",
+          "page": 1
+        },
+        "material_id": "mat_a",
+        "material_revision": "matrev_r1",
+        "quote": "free fall",
+        "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "text_revision": "txt_r1"
+      }
+    ],
+    "id": "cpt_science",
+    "kind": "concept",
+    "redirects": [],
+    "revision": "crev_1"
+  },
+  "content_part": {
+    "completeness": "complete",
+    "id": "part_statement",
+    "kind": "text",
+    "source_refs": [
+      {
+        "block_id": "blk_1",
+        "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+        "locator": {
+          "end": 25,
+          "kind": "text_range",
+          "start": 0
+        },
+        "material_id": "mat_a",
+        "material_revision": "matrev_r1",
+        "quote": "A block starts from rest.",
+        "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "text_revision": "txt_r1"
+      }
+    ],
+    "text": "A block starts from rest."
+  },
+  "course_node": {
+    "id": "nod_a",
+    "node_kind": "unit",
+    "order": 0,
+    "parent_id": null,
+    "revision": "r1",
+    "title": "Mechanics"
+  },
+  "generation": {
+    "artifact_refs": [
+      {
+        "name": "index.json",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size_bytes": 10
+      }
+    ],
+    "created_at": "2026-11-04T00:00:00Z",
+    "effective_text_manifest": {
+      "mat_a": "txt_r1"
+    },
+    "eligible_units": [
+      "page_1"
+    ],
+    "generation_id": "gen_1",
+    "index_signature": "sig_1",
+    "omitted_units": [],
+    "subject_revision": "subrev_1"
+  },
+  "material_binding": {
+    "course_node_id": "nod_a",
+    "id": "bnd_1",
+    "material_id": "mat_a",
+    "source_revision": "txt_r1",
+    "source_scope": {
+      "kind": "whole"
+    },
+    "validity": "current"
+  },
+  "material_learning_meta": {
+    "bindings": [],
+    "material_id": "mat_a",
+    "note": "",
+    "revision": "mrev_1",
+    "role": "primary",
+    "role_source": "explicit"
+  },
+  "migration_preview": {
+    "available_bytes": 200,
+    "backup_required": true,
+    "counts": {
+      "concepts": 3,
+      "materials": 2
+    },
+    "required_bytes": 100,
+    "rollback_supported": true,
+    "schema_version": 1,
+    "source_versions": {
+      "materials": "legacy_1"
+    },
+    "unmapped_items": [
+      "kp_unknown"
+    ]
+  },
+  "parse_plan": {
+    "capability_snapshot": {
+      "ocr": "local_ocr",
+      "parser": "pdf",
+      "policy_revision": "pol_1",
+      "vlm": null
+    },
+    "content_probe": {
+      "image_units": 2,
+      "ocr_needed": true,
+      "sampled_units": 2,
+      "text_layer": "none"
+    },
+    "estimated_units": 2,
+    "fallback_policy": "blocked_configuration",
+    "policy_revision": "pol_1",
+    "selected_engine": "configured_ocr",
+    "source_signature": {
+      "mime_type": "application/pdf",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size_bytes": 10,
+      "suffix": ".pdf"
+    }
+  },
+  "pipeline_run": {
+    "budget": {
+      "deadline_at": "2026-11-04T01:00:00Z",
+      "max_concurrency": 1,
+      "max_input_tokens": 1000,
+      "max_output_tokens": 200,
+      "max_single_output": 100,
+      "max_wire_calls": 2
+    },
+    "checkpoint": {
+      "completed_steps": [
+        "document_parse",
+        "quality"
+      ],
+      "failed_steps": [],
+      "last_step": "publish",
+      "updated_at": "2026-11-04T00:01:00Z"
+    },
+    "child_job_refs": [
+      {
+        "job_id": "job_1",
+        "kind": "document_parse",
+        "stage": "document_parse"
+      }
+    ],
+    "material_ids": [
+      "mat_a"
+    ],
+    "policy": {
+      "auto_extract": false,
+      "auto_publish": false,
+      "policy_revision": "pol_1"
+    },
+    "run_id": "run_1",
+    "snapshot": {
+      "generation_id": null,
+      "text_revisions": {
+        "mat_a": "txt_r1"
+      }
+    },
+    "stages": [
+      {
+        "finished_at": "2026-11-04T00:01:00Z",
+        "reason": null,
+        "stage": "document_parse",
+        "started_at": "2026-11-04T00:00:00Z",
+        "status": "completed"
+      },
+      {
+        "finished_at": null,
+        "reason": null,
+        "stage": "quality",
+        "started_at": null,
+        "status": "completed"
+      },
+      {
+        "finished_at": null,
+        "reason": "quality warning",
+        "stage": "publish",
+        "started_at": null,
+        "status": "awaiting_review"
+      }
+    ],
+    "status": "awaiting_review"
+  },
+  "query_page": {
+    "next_cursor": null,
+    "query_result": {
+      "coverage": {
+        "denominator": 1,
+        "numerator": 1
+      },
+      "degraded_reasons": [],
+      "generation_id": "gen_1",
+      "intent": "question",
+      "results": [
+        {
+          "citations": [
+            {
+              "block_id": "blk_1",
+              "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+              "locator": {
+                "kind": "page",
+                "page": 1
+              },
+              "material_id": "mat_a",
+              "material_revision": "matrev_r1",
+              "quote": "A block starts from rest.",
+              "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "text_revision": "txt_r1"
+            }
+          ],
+          "completeness": "complete",
+          "content_parts": [
+            {
+              "completeness": "complete",
+              "id": "part_result",
+              "kind": "text",
+              "source_refs": [
+                {
+                  "block_id": "blk_1",
+                  "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+                  "locator": {
+                    "end": 25,
+                    "kind": "text_range",
+                    "start": 0
+                  },
+                  "material_id": "mat_a",
+                  "material_revision": "matrev_r1",
+                  "quote": "A block starts from rest.",
+                  "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "text_revision": "txt_r1"
+                }
+              ],
+              "text": "A block starts from rest."
+            }
+          ],
+          "entity_ref": {
+            "id": "qst_science",
+            "kind": "question"
+          },
+          "matched_by": [
+            "exact",
+            "keyword"
+          ],
+          "quality": {
+            "coverage": {
+              "denominator": 1,
+              "numerator": 1
+            },
+            "review_state": "accepted",
+            "risk": "pass",
+            "validity": "current"
+          },
+          "result_id": "res_1",
+          "source_revision": "txt_r1"
+        }
+      ],
+      "usage": {
+        "input_tokens": null,
+        "output_tokens": null,
+        "reused_units": 0,
+        "wire_calls": null
+      }
+    },
+    "rerank": {
+      "allow_subset": false,
+      "calls": 1,
+      "elapsed_ms": 12,
+      "input_tokens": null,
+      "model_id": "rerank-fixture",
+      "output_tokens": null,
+      "profile_id": "prof_1",
+      "protocol": "jina_v1",
+      "status": "degraded",
+      "usage_source": "unavailable"
+    },
+    "schema_version": 1,
+    "total": 1
+  },
+  "query_result": {
+    "coverage": {
+      "denominator": 1,
+      "numerator": 1
+    },
+    "degraded_reasons": [],
+    "generation_id": "gen_1",
+    "intent": "question",
+    "results": [
+      {
+        "citations": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+            "locator": {
+              "kind": "page",
+              "page": 1
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "A block starts from rest.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "completeness": "complete",
+        "content_parts": [
+          {
+            "completeness": "complete",
+            "id": "part_result",
+            "kind": "text",
+            "source_refs": [
+              {
+                "block_id": "blk_1",
+                "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+                "locator": {
+                  "end": 25,
+                  "kind": "text_range",
+                  "start": 0
+                },
+                "material_id": "mat_a",
+                "material_revision": "matrev_r1",
+                "quote": "A block starts from rest.",
+                "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "text_revision": "txt_r1"
+              }
+            ],
+            "text": "A block starts from rest."
+          }
+        ],
+        "entity_ref": {
+          "id": "qst_science",
+          "kind": "question"
+        },
+        "matched_by": [
+          "exact",
+          "keyword"
+        ],
+        "quality": {
+          "coverage": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "review_state": "accepted",
+          "risk": "pass",
+          "validity": "current"
+        },
+        "result_id": "res_1",
+        "source_revision": "txt_r1"
+      }
+    ],
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": null,
+      "reused_units": 0,
+      "wire_calls": 1
+    }
+  },
+  "question": {
+    "conditions": [
+      {
+        "completeness": "complete",
+        "id": "part_condition",
+        "kind": "text",
+        "source_refs": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "27f2e1dc69c9ca87e1ab82984fd417a2a828e46fd96557d30a7162bb7c85d0c3",
+            "locator": {
+              "end": 37,
+              "kind": "text_range",
+              "start": 0
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "All symbols have their usual meaning.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "text": "All symbols have their usual meaning."
+      }
+    ],
+    "course_node_ids": [
+      "nod_science"
+    ],
+    "extraction_status": "complete",
+    "id": "qst_science",
+    "material_id": "mat_a",
+    "missing_parts": [],
+    "revision": "qrev_1",
+    "source_analysis": [
+      {
+        "completeness": "complete",
+        "id": "part_analysis",
+        "kind": "text",
+        "source_refs": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "fa17a45e2d055da47dbf545c058cb9f72f128d42ff894b7298ab3459f4de1bb1",
+            "locator": {
+              "end": 35,
+              "kind": "text_range",
+              "start": 0
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "The source explanation is retained.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "text": "The source explanation is retained."
+      }
+    ],
+    "source_answer": [
+      {
+        "completeness": "complete",
+        "id": "part_answer",
+        "kind": "text",
+        "source_refs": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "4bf9bfa9c4bc01c83c4312d8421af17fed5ea1d6c6e674cdfc9efb444aa2913a",
+            "locator": {
+              "end": 23,
+              "kind": "text_range",
+              "start": 0
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "A worked source answer.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "text": "A worked source answer."
+      }
+    ],
+    "source_number": "1",
+    "source_refs": [
+      {
+        "block_id": "blk_1",
+        "content_hash": "3de9f81971d052f4f6fd721779c80594472247366e8a872dca5c22b5790cf328",
+        "locator": {
+          "kind": "page",
+          "page": 1
+        },
+        "material_id": "mat_a",
+        "material_revision": "matrev_r1",
+        "quote": "A block starts from rest on a frictionless ramp of height h = 2.0 m. Find its speed at the bottom.",
+        "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "text_revision": "txt_r1"
+      }
+    ],
+    "statement_parts": [
+      {
+        "completeness": "complete",
+        "id": "part_statement",
+        "kind": "text",
+        "source_refs": [
+          {
+            "block_id": "blk_1",
+            "content_hash": "3de9f81971d052f4f6fd721779c80594472247366e8a872dca5c22b5790cf328",
+            "locator": {
+              "end": 98,
+              "kind": "text_range",
+              "start": 0
+            },
+            "material_id": "mat_a",
+            "material_revision": "matrev_r1",
+            "quote": "A block starts from rest on a frictionless ramp of height h = 2.0 m. Find its speed at the bottom.",
+            "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text_revision": "txt_r1"
+          }
+        ],
+        "text": "A block starts from rest on a frictionless ramp of height h = 2.0 m. Find its speed at the bottom."
+      }
+    ],
+    "subquestions": [
+      {
+        "id": "sub_1",
+        "label": "(a)",
+        "statement_parts": [
+          {
+            "completeness": "complete",
+            "id": "part_sub_1",
+            "kind": "text",
+            "source_refs": [
+              {
+                "block_id": "blk_1",
+                "content_hash": "d639ca1dd32d93b59f02fb77a45dc3b86cc54fce1dd355a7b6c2447a5d3f3d19",
+                "locator": {
+                  "end": 27,
+                  "kind": "text_range",
+                  "start": 0
+                },
+                "material_id": "mat_a",
+                "material_revision": "matrev_r1",
+                "quote": "Show the intermediate step.",
+                "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "text_revision": "txt_r1"
+              }
+            ],
+            "text": "Show the intermediate step."
+          }
+        ]
+      }
+    ]
+  },
+  "read_query": {
+    "query": {
+      "cursor": null,
+      "filters": {
+        "course_node_ids": [],
+        "kinds": [],
+        "material_ids": [],
+        "roles": [],
+        "terms": [],
+        "years": []
+      },
+      "limit": 10,
+      "mode": "factual",
+      "query": "block"
+    },
+    "risk_mode": false,
+    "schema_version": 1
+  },
+  "relation": {
+    "from": {
+      "id": "qst_science",
+      "kind": "question"
+    },
+    "id": "rel_science",
+    "origin": "source_explicit",
+    "predicate": "exercises",
+    "review_state": "confirmed",
+    "revision": "rrev_1",
+    "source_refs": [
+      {
+        "block_id": "blk_1",
+        "content_hash": "4bf9bfa9c4bc01c83c4312d8421af17fed5ea1d6c6e674cdfc9efb444aa2913a",
+        "locator": {
+          "kind": "page",
+          "page": 1
+        },
+        "material_id": "mat_a",
+        "material_revision": "matrev_r1",
+        "quote": "A worked source answer.",
+        "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "text_revision": "txt_r1"
+      }
+    ],
+    "to": {
+      "id": "cpt_science",
+      "kind": "concept"
+    },
+    "validity": "current"
+  },
+  "rerank_diagnostics": {
+    "allow_subset": false,
+    "calls": 1,
+    "elapsed_ms": 12,
+    "input_tokens": null,
+    "model_id": "rerank-fixture",
+    "output_tokens": null,
+    "profile_id": "prof_1",
+    "protocol": "jina_v1",
+    "status": "degraded",
+    "usage_source": "unavailable"
+  },
+  "rerank_request": {
+    "candidates": [
+      {
+        "candidate_id": "c1",
+        "estimated_tokens": 3,
+        "text": "one"
+      },
+      {
+        "candidate_id": "c2",
+        "estimated_tokens": 4,
+        "text": "two"
+      }
+    ],
+    "max_retries": 0,
+    "model_id": "rerank-fixture",
+    "profile_id": "prof_1",
+    "protocol": "jina_v1",
+    "query": "quantum",
+    "timeout_ms": 10000,
+    "top_n": 2
+  },
+  "rerank_result": {
+    "allow_subset": false,
+    "degraded_reasons": [],
+    "items": [
+      {
+        "candidate_id": "c2",
+        "score": 0.9
+      },
+      {
+        "candidate_id": "c1",
+        "score": 0.1
+      }
+    ],
+    "status": "ok"
+  },
+  "source_ref": {
+    "block_id": "blk_1",
+    "content_hash": "22415ea35a51c96a73ebd9db0dedca796788178c8ec79bbd35c1af876c3cdc79",
+    "locator": {
+      "kind": "page",
+      "page": 1
+    },
+    "material_id": "mat_a",
+    "material_revision": "matrev_r1",
+    "quote": "A block starts from rest.",
+    "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "text_revision": "txt_r1"
+  },
+  "subject_query": {
+    "cursor": null,
+    "filters": {
+      "course_node_ids": [],
+      "kinds": [],
+      "material_ids": [],
+      "roles": [],
+      "terms": [],
+      "years": []
+    },
+    "limit": 10,
+    "mode": "factual",
+    "query": "block"
+  },
+  "unit_quality": {
+    "coverage": {
+      "denominator": 1,
+      "numerator": 1
+    },
+    "issues": [],
+    "locator": {
+      "kind": "page",
+      "page": 1
+    },
+    "processing": "processed",
+    "review_state": "unreviewed",
+    "risk": "pass",
+    "rule_version": "rules_1",
+    "unit_id": "page_1",
+    "validity": "current"
+  },
+  "usage_record": {
+    "actual_input_tokens": 8,
+    "actual_output_tokens": null,
+    "actual_reasoning_tokens": null,
+    "attempt_id": "att_1",
+    "cache_reused": false,
+    "diagnostic_code": null,
+    "model_id": "fixture",
+    "provider_profile_id": "prof_1",
+    "reserved_input_tokens": 10,
+    "reserved_output_tokens": 5,
+    "status": "succeeded",
+    "units": 0,
+    "usage_source": "provider_reported"
+  },
+  "work_signature": {
+    "algorithm_version": "v1",
+    "block_hashes": [
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "chunker_version": "chunk_1",
+    "embedding_signature": "emb_1",
+    "model_signature": null,
+    "owner_scope": "user_a",
+    "parser_version": "pdf_1",
+    "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "subject_id": "science",
+    "text_revision": "txt_r1"
+  }
+}

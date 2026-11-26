@@ -1,0 +1,3128 @@
+{
+  "package": "subject-learning-foundation",
+  "created_at": "2026-11-04T02:23:25.241762+00:00",
+  "status": "planning_only",
+  "scope": [
+    "recognition_and_update_pipeline",
+    "course_and_learning_structure",
+    "subject_retrieval_optional_rerank"
+  ],
+  "discipline_policy": "通用多学科；不得以科目名、私有文件名、个人路径或固定供应商做业务分支。",
+  "stage_gate": "阶段内自动按DAG完成；一个阶段完成并被协调者验收后才释放下一阶段，不逐卡向用户求确认。",
+  "stages": [
+    {
+      "id": "SL-01",
+      "title": "通用契约、兼容基础和多学科基线",
+      "depends_on": [],
+      "exit": "无产品行为变化；可运行的契约/隔离夹具/旧数据投影和冻结基线。",
+      "order": "1–3 可以先后实现；4 在契约后独立进行；5 汇总验收。",
+      "tasks": [
+        "SL-01-01",
+        "SL-01-02",
+        "SL-01-03",
+        "SL-01-04",
+        "SL-01-05"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "先读阶段短提要和验收第1–3、6–7节；SL-01-01须完整读C01–C16，建立全局领域定义。",
+          "01→02→03→04→05串行即可；每卡只取自身源码片段，已有同一版本契约不重复加载。",
+          "纯类型、仓库/投影、金标准和夹具分别交付；尚未接入产品的能力不得报为用户可用。"
+        ],
+        "review_focus": [
+          "类型/范围/权限与旧ID映射贯通；投影零写入、零模型调用。",
+          "原子发布故障注入、并发冲突、两用户同名资源隔离；负例只在临时哨兵上验证。",
+          "六学科原创基准及标签冻结；断言不冒充真实解析质量；本阶段不改变现有产品流程。"
+        ],
+        "acceptance_sections": [
+          "1",
+          "2",
+          "3",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-02",
+      "title": "识别路由、质量复核和首次可用结果",
+      "depends_on": [
+        "SL-01"
+      ],
+      "exit": "上传后能得到诚实的逐单元状态和合格可检索内容，人工文本不被覆盖。",
+      "order": "1→2→3→4→5；只释放识别与检索，学习提取仍显式触发。",
+      "tasks": [
+        "SL-02-01",
+        "SL-02-02",
+        "SL-02-03",
+        "SL-02-04",
+        "SL-02-05"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "按质量→解析计划→协调任务→首次发布→UI顺序推进。",
+          "优先读SL-01领域接口和存储交接，具体改动再定位旧parser/worker，避免重新扫描解析目录。",
+          "每卡保留引擎选择、单元资格和发布条件；UI卡只读实际API字段与状态映射。"
+        ],
+        "review_focus": [
+          "上传→解析→合格部分发布→检索闭环及失败/等待复核状态一致。",
+          "已有手工文本不被覆盖、未知覆盖不变100%、录音仍显式导入。",
+          "重试/取消/替换/删除竞态和主题/移动端；只跑当前改动相关旧DOC/SUB/UI回归。"
+        ],
+        "acceptance_sections": [
+          "2",
+          "3",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-03",
+      "title": "增量更新、预算与继续处理",
+      "depends_on": [
+        "SL-02"
+      ],
+      "exit": "修改/采纳→更新闭环；预算、检查点、重试有可证明的消费边界。",
+      "order": "1 后做 2/3；4 依赖 2/3；5 依赖 2/3；6 汇总，公共文件串行。",
+      "tasks": [
+        "SL-03-01",
+        "SL-03-02",
+        "SL-03-03",
+        "SL-03-04",
+        "SL-03-05",
+        "SL-03-06"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "01依赖计划后分别做02检查点/03账本，再04继续、05采纳更新，最后06界面。",
+          "保存真实依赖闭包、签名和预算状态机决定；不要反复读整份study_index大文件。",
+          "每卡失败/未完成/费用未知必须落检查点；恢复时先确认旧worker/测试是否仍运行。"
+        ],
+        "review_focus": [
+          "改单元/备注/角色的重算范围与调用数；有效成功工作不得重复收费。",
+          "并发预留、失败计费、预算停止和显式继续的幂等。",
+          "采纳成功与后续更新失败分开；最终版本证据、崩溃恢复与UI账本一致。"
+        ],
+        "acceptance_sections": [
+          "2",
+          "3",
+          "5",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-04",
+      "title": "课程结构与材料用途",
+      "depends_on": [
+        "SL-03"
+      ],
+      "exit": "章节目录、范围绑定、文件/项目角色继承在简洁 UI 中可用。",
+      "order": "1→2→3→4→5；按课纲组织但不强制用户先建目录。",
+      "tasks": [
+        "SL-04-01",
+        "SL-04-02",
+        "SL-04-03",
+        "SL-04-04",
+        "SL-04-05"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "按目录树→语义元数据→API→导航→上传配置推进。",
+          "先读目录/材料身份相关契约及实际API；只在触及布局时加载UI片段。",
+          "组顺序、材料kind、学习role和课程节点分别记录；不通过备注隐式推断权重。"
+        ],
+        "review_focus": [
+          "树无环/深度/删除冲突与多章节范围绑定；替换后范围stale。",
+          "文件覆盖项目继承，明确unspecified，更新语义不触发解析/embedding。",
+          "五tab/旧URL/脏编辑保护、移动端和主题；无目录仍可正常使用。"
+        ],
+        "acceptance_sections": [
+          "2",
+          "3",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-05",
+      "title": "规范概念、完整原题和证据关系",
+      "depends_on": [
+        "SL-04"
+      ],
+      "exit": "概念有稳定身份，原题有完整性，审核和旧错题链接能衔接。",
+      "order": "1 后做 2/3；4 汇合；5→6→7。",
+      "tasks": [
+        "SL-05-01",
+        "SL-05-02",
+        "SL-05-03",
+        "SL-05-04",
+        "SL-05-05",
+        "SL-05-06",
+        "SL-05-07"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "01身份服务之后做02概念关系建议/03完整题，再04抽取→05审核→06浏览→07旧链接。",
+          "按卡恢复最新ID映射、redirect、source quote和原题结构决定，不累积全部模型返回。",
+          "全局关键事实保留在CURRENT；具体候选、错误输出和测试日志留证据文件。"
+        ],
+        "review_focus": [
+          "精确原文与AI规范化建议分离；合并拆分可撤销、旧链接不误连。",
+          "六学科原题条件/子问/代码/表格/资产不丢；无原答案null，不完整不能complete。",
+          "候选/确认/有效性独立，年份否定保留；批量审核成员冻结与并发冲突。"
+        ],
+        "acceptance_sections": [
+          "1",
+          "2",
+          "3",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-06",
+      "title": "整个科目的学习检索",
+      "depends_on": [
+        "SL-05"
+      ],
+      "exit": "同一服务支持工作台与科目聊天，跨材料查找、整题上下文和可靠引用。",
+      "order": "1→2→3→4→5→6，先原始证据检索，再 UI 和聊天接入。",
+      "tasks": [
+        "SL-06-01",
+        "SL-06-02",
+        "SL-06-03",
+        "SL-06-04",
+        "SL-06-05",
+        "SL-06-06"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "按原始片段→融合→上下文/引用→query API→UI→聊天顺序推进。",
+          "先读已验收的学习结构接口和scope/代发布决定；每卡只加载相关RAG接点。",
+          "在卡记录中保存候选范围、过滤顺序、预算和共享API；评测表保存机器结果，仅向上下文返回分项和失败。"
+        ],
+        "review_focus": [
+          "跨用户/科目/库无泄漏，不同embedding签名分别编码，不逐库生成LLM答案。",
+          "精确定位/RRF/已确认关系/整题扩展/引用版本闭环；删除或撤权后复查。",
+          "冻结基准按学科/意图/保留集对比；聊天与工作台一致，空结果不扩大范围。"
+        ],
+        "acceptance_sections": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-07",
+      "title": "可选重排模型与安全降级",
+      "depends_on": [
+        "SL-06"
+      ],
+      "exit": "支持明确协议和自定义网关；默认关闭，故障回退不破坏基础检索。",
+      "order": "1→2→3→4；审计服务枚举，不能破坏已有模型配置。",
+      "tasks": [
+        "SL-07-01",
+        "SL-07-02",
+        "SL-07-03",
+        "SL-07-04"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "按配置/引用→协议→设置页→检索接入推进，不默认启用或调用真实服务。",
+          "优先读服务枚举、模型目录只读约束和前阶段query接点；协议原文只查实现所需字段。",
+          "记录实际协议/usage字段和降级行为；合成请求只走本地协议服务器。"
+        ],
+        "review_focus": [
+          "旧catalog只读不改写、密钥遮罩/并发revision、自定义供应商及原有模型设置回归。",
+          "禁用零调用；畸形/限额/超时降级不换模型，供应商不得替换正文。",
+          "重排与基础候选/引用/权限一致，切模型不重新embedding；不以mock声称排序提升。"
+        ],
+        "acceptance_sections": [
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ]
+      }
+    },
+    {
+      "id": "SL-08",
+      "title": "综合验收、迁移工具与交接",
+      "depends_on": [
+        "SL-07"
+      ],
+      "exit": "六学科证据、旧功能回归、迁移副本演练和明确限制形成可审查交付。",
+      "order": "1 后做 2/3；4 汇总；不迁移真实数据、不发布。",
+      "tasks": [
+        "SL-08-01",
+        "SL-08-02",
+        "SL-08-03",
+        "SL-08-04"
+      ],
+      "execution_strategy": {
+        "reading": [
+          "先读各阶段HANDOFF的摘要/接口/未解决项与证据索引，不重放此前全部会话。",
+          "01综合回归后02迁移副本演练/03规模隔离，04汇总；相关契约和验收全文此阶段必须复核。",
+          "对最终源码状态复用仍有效证据，补跑失效/缺失项；完整Python隔离回归仍必需。"
+        ],
+        "review_focus": [
+          "六学科全流程、旧功能、指标与UI；实际测试/未运行/失败分开。",
+          "迁移中断与回退不删后写；真实数据不迁移，发布/原生Windows/商业化不作越界承诺。",
+          "最终卡级证据及源码指纹一致；scope/用量/引用风险关闭；协调者验收前不标accepted。"
+        ],
+        "acceptance_sections": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ]
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "SL-01-01",
+      "stage": "SL-01",
+      "title": "定义多学科领域对象与命令协议",
+      "status": "planned",
+      "depends_on": [],
+      "goal": "把 C01–C16 变成纯类型/校验器及共享 API 字段表；本卡不接入真实处理管线。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/__init__.py",
+          "deeptutor/subjects/learning/contracts.py",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_01_01.py",
+          "web/tests/subject-learning-sl-01-01.test.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-01.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-01.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-01.md",
+          "plans/subject-learning-foundation/CONTRACT_IMPLEMENTATION.md",
+          "plans/subject-learning-foundation/state/SL-01/SL-01-01.json",
+          "plans/subject-learning-foundation/state/SL-01/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-01.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/workbench_contracts.py",
+        "deeptutor/subjects/workbench_errors.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/study_relations.py",
+        "web/lib/subject-workbench.ts"
+      ],
+      "contracts": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C14",
+        "C15",
+        "C16"
+      ],
+      "implementation_steps": [
+        "冻结字段、枚举、合法端点对、错误码、范围偏移规则和版本规则；提供合法/非法 JSON 样例。",
+        "定义只读查询与变更命令 envelope；旧 API 不改名，新路由冻结在 CONTRACT_IMPLEMENTATION.md。",
+        "提供后端校验与前端类型的同一套序列化样例，禁止宽松 any 静默吞字段。"
+      ],
+      "evidence": [
+        "六学科样例往返 JSON 无信息损失；非法范围、跨科目端点、未知 schema 拒绝。",
+        "前后端契约样例比对日志；列出未知字段保留/拒绝策略。"
+      ],
+      "done_conditions": [
+        "没有 import-time 文件/网络副作用。",
+        "数学题、代码题、论述题、无答案题均能表达；名称/语言不参与身份生成。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-01-<UTC>-<unique>/SL-01-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-01/SL-01-01.json",
+        "current": "state/SL-01/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-01.md"
+      }
+    },
+    {
+      "id": "SL-01-02",
+      "stage": "SL-01",
+      "title": "实现隔离存储与版本化代发布基础",
+      "status": "planned",
+      "depends_on": [
+        "SL-01-01"
+      ],
+      "goal": "为新领域文件提供原子写、版本冲突和可恢复发布基础；复用现有锁与路径边界。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/repository.py",
+          "deeptutor/subjects/learning/generations.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_01_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-01.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-01.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-01.md",
+          "plans/subject-learning-foundation/state/SL-01/SL-01-02.json",
+          "plans/subject-learning-foundation/state/SL-01/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-01.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/json_store.py",
+        "deeptutor/subjects/workbench_transactions.py",
+        "deeptutor/subjects/subject_operations.py",
+        "deeptutor/subjects/kb_scope.py",
+        "deeptutor/subjects/material_catalog.py"
+      ],
+      "contracts": [
+        "C01",
+        "C05",
+        "C16"
+      ],
+      "implementation_steps": [
+        "基于现有 PathService/json_store 构造服务端作用域仓库；读函数绝不 mkdir。",
+        "实现暂存代、manifest 校验、原子指针和小型恢复 journal。",
+        "实现同 request_id 重放、冲突、提交中断恢复；不新增全局数据库。"
+      ],
+      "evidence": [
+        "在临时目录注入每个写入边界故障，证明只暴露完整旧代或完整新代。",
+        "两个科目同名库、两个用户同 ID、符号链接/路径逃逸测试；拒绝写到错误作用域。"
+      ],
+      "done_conditions": [
+        "所有写有 expected_revision 且并发只有一个胜出。",
+        "无启动/GET 自动迁移，无真实数据写入。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-01-<UTC>-<unique>/SL-01-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-01/SL-01-02.json",
+        "current": "state/SL-01/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-01.md"
+      }
+    },
+    {
+      "id": "SL-01-03",
+      "stage": "SL-01",
+      "title": "只读兼容投影与旧引用映射",
+      "status": "planned",
+      "depends_on": [
+        "SL-01-01",
+        "SL-01-02"
+      ],
+      "goal": "新服务可以读取旧材料、文本、知识点和题目；无法确认的映射保持未映射状态。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/legacy_projection.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_01_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-01.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-01.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-01.md",
+          "plans/subject-learning-foundation/state/SL-01/SL-01-03.json",
+          "plans/subject-learning-foundation/state/SL-01/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-01.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/material_catalog.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/knowledge_points.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/question_links.py"
+      ],
+      "contracts": [
+        "C01",
+        "C05",
+        "C10",
+        "C12",
+        "C16"
+      ],
+      "implementation_steps": [
+        "投影既有数据为新对象，保留 legacy_id/source_ref，禁止通过名称直接确认相等。",
+        "缺失版本、未知覆盖、历史引用分别给 unknown/stale/legacy_unmapped。",
+        "定义兼容读取优先级；未迁移项目不触发隐藏修复。"
+      ],
+      "evidence": [
+        "原有 DOC/SUB 结构的合成快照前后 bytes/hash 不变。",
+        "同名知识点不同语境、同题号不同章节、旧错题链接均保留且不误合并。"
+      ],
+      "done_conditions": [
+        "读取一次或重复读取均零写入、零模型调用。",
+        "遗留引用可定位旧记录或明确说明不可定位，不产生伪来源。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-01-<UTC>-<unique>/SL-01-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-01/SL-01-03.json",
+        "current": "state/SL-01/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-01.md"
+      }
+    },
+    {
+      "id": "SL-01-04",
+      "stage": "SL-01",
+      "title": "建立六学科金标准与基线评测器",
+      "status": "planned",
+      "depends_on": [
+        "SL-01-01"
+      ],
+      "goal": "形成可分发、人工可审查的数据集与可重复质量评测，避免围绕一个科目优化。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "tests/subject_learning/fixtures/manifest.json",
+          "tests/subject_learning/fixtures/README.md",
+          "tests/subject_learning/fixtures/corpus.json",
+          "tests/subject_learning/fixtures/queries.json",
+          "tests/subject_learning/fixtures/generate.py",
+          "tests/subject_learning/evaluate.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_01_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-01.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-01.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-01.md",
+          "plans/subject-learning-foundation/BASELINE.json",
+          "plans/subject-learning-foundation/state/SL-01/SL-01-04.json",
+          "plans/subject-learning-foundation/state/SL-01/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-01.md"
+        ]
+      },
+      "explored_files": [
+        "tests/subject_workbench/conftest.py",
+        "deeptutor/services/rag/service.py",
+        "deeptutor/services/rag/pipelines/llamaindex/retrievers.py",
+        "deeptutor/subjects/study_extract.py",
+        "deeptutor/services/parsing/recognition_quality.py"
+      ],
+      "contracts": [
+        "C02",
+        "C03",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C16"
+      ],
+      "implementation_steps": [
+        "按 ACCEPTANCE.md 创建六学科、72 查询和至少24份小材料；每条来源/答案/相关性标注由人可读。",
+        "区分开发/冻结保留集，存许可/生成方式/哈希；不得复制个人教材或录音。",
+        "保存现有行为的离线基线、失败原因和模式；不能写死预期返回绕过实际检索。"
+      ],
+      "evidence": [
+        "评测器用手算排序小例校验 Recall/MRR/nDCG；缺少标注、重复 query ID 自动失败。",
+        "BASELINE.json 含每学科/意图分项、环境和替身说明；live 未测必须 null/not_run。"
+      ],
+      "done_conditions": [
+        "基线不得作为未来阶段重写的目标答案。",
+        "原创数据有表格、代码、公式、否定、案例、多语种；并非只更换数学课名称。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-01-<UTC>-<unique>/SL-01-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-01/SL-01-04.json",
+        "current": "state/SL-01/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-01.md"
+      }
+    },
+    {
+      "id": "SL-01-05",
+      "stage": "SL-01",
+      "title": "接入隔离测试夹具和证据护栏",
+      "status": "planned",
+      "depends_on": [
+        "SL-01-01",
+        "SL-01-02",
+        "SL-01-03",
+        "SL-01-04"
+      ],
+      "goal": "让之后各阶段可在无账号、无真实数据环境复现，并保证现有功能基线未破坏。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "tests/subject_learning/conftest.py",
+          "tests/subject_learning/test_isolation.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_01_05.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-01.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-01.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-01.md",
+          "plans/subject-learning-foundation/state/SL-01/SL-01-05.json",
+          "plans/subject-learning-foundation/state/SL-01/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-01.md"
+        ]
+      },
+      "explored_files": [
+        "scripts/run_tests_isolated.py",
+        "tests/subject_workbench/conftest.py",
+        "web/playwright.phase1.config.ts",
+        "web/scripts/run-node-tests.mjs"
+      ],
+      "contracts": [
+        "C01",
+        "C07",
+        "C16"
+      ],
+      "implementation_steps": [
+        "复用既有 isolated_runtime；网络默认拒绝，仅登记本地假服务。",
+        "加 fake parser/embedding/LLM/rerank 记账与故障注入，不放宽现有保护。",
+        "输出阶段测试选择与现有关键回归选择，建立证据 manifest。"
+      ],
+      "evidence": [
+        "在临时目录模拟受保护路径与网络出口；越界请求在任何实际写入/联网前被拒绝，不试写真实用户文件。",
+        "目标契约测试和既有材料/文本/来源/模型安全关键集通过，真实树校验保持。"
+      ],
+      "done_conditions": [
+        "SL-01 不改变上传、检索、学习提取或设置页面实际行为。",
+        "42卡依赖、契约与白名单经过实现前复核；此阶段只交付可接入基础。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-01-<UTC>-<unique>/SL-01-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-01/SL-01-05.json",
+        "current": "state/SL-01/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-01.md"
+      }
+    },
+    {
+      "id": "SL-02-01",
+      "stage": "SL-02",
+      "title": "统一单元质量与资格判定",
+      "status": "planned",
+      "depends_on": [
+        "SL-01-05"
+      ],
+      "goal": "使旧材料读取、新识别报告、未来检索都消费同一个四维质量判定。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/parsing/recognition_quality.py",
+          "deeptutor/subjects/material_reader.py",
+          "deeptutor/services/parsing/recognition_normalize.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/quality_policy.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_02_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-02.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-02.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-02.md",
+          "plans/subject-learning-foundation/state/SL-02/SL-02-01.json",
+          "plans/subject-learning-foundation/state/SL-02/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-02.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/services/parsing/types.py",
+        "deeptutor/subjects/document_recognition.py",
+        "deeptutor/services/parsing/recognition_quality.py",
+        "deeptutor/subjects/material_reader.py",
+        "deeptutor/services/parsing/recognition_normalize.py"
+      ],
+      "contracts": [
+        "C02",
+        "C03",
+        "C05"
+      ],
+      "implementation_steps": [
+        "抽离共享规则与资格函数，保留旧响应投影，不删除问题字符。",
+        "按物理单元记录 processed/risk/review/validity、已知分母与缺失单元。",
+        "加入非数学风险用例；启发式无法判断时保留未知。"
+      ],
+      "evidence": [
+        "同一输入从两条旧路径读取产生一致资格；空白/图像/缺页/未知分母无假100%。",
+        "六学科符号、代码、表头、否定与Unicode回归；旧 DOC quality 测试通过。"
+      ],
+      "done_conditions": [
+        "pass 不被 UI/API 描述为准确率100%。",
+        "风险与人工接受分开；不修改生效正文。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-02-<UTC>-<unique>/SL-02-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-02/SL-02-01.json",
+        "current": "state/SL-02/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-02.md"
+      }
+    },
+    {
+      "id": "SL-02-02",
+      "stage": "SL-02",
+      "title": "按内容和能力生成解析计划",
+      "status": "planned",
+      "depends_on": [
+        "SL-02-01"
+      ],
+      "goal": "透明选择已配置引擎，并提供可解释的配置不足/不支持原因。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/parsing/service.py",
+          "deeptutor/services/parsing/engines/factory.py",
+          "deeptutor/subjects/source_preparation.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/parse_plan.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_02_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-02.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-02.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-02.md",
+          "plans/subject-learning-foundation/state/SL-02/SL-02-02.json",
+          "plans/subject-learning-foundation/state/SL-02/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-02.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/document_recognition.py",
+        "deeptutor/subjects/document_visual.py",
+        "deeptutor/subjects/source_ocr.py",
+        "deeptutor/services/parsing/service.py",
+        "deeptutor/services/parsing/engines/factory.py",
+        "deeptutor/subjects/source_preparation.py"
+      ],
+      "contracts": [
+        "C02",
+        "C04",
+        "C07"
+      ],
+      "implementation_steps": [
+        "实现文本/Office/PDF/图像探测与已配置能力匹配，不按科目名称路由。",
+        "生成可保存的计划与候选差异；默认无付费备用或全页视觉调用。",
+        "兼容既有 MinerU/内置等引擎，复用 source hash 缓存和页级修复。"
+      ],
+      "evidence": [
+        "对原生文字PDF、扫描PDF、Office、JPG、TXT、含图混排各验证选择和原因。",
+        "缺能力、损坏文件、伪扩展名、供应商失败测试无未授权回退；调用数符合计划。"
+      ],
+      "done_conditions": [
+        "不增加新必装解析引擎。",
+        "路由不改默认模型/配置，不覆盖人工文本。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-02-<UTC>-<unique>/SL-02-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-02/SL-02-02.json",
+        "current": "state/SL-02/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-02.md"
+      }
+    },
+    {
+      "id": "SL-02-03",
+      "stage": "SL-02",
+      "title": "持久化上传协调任务",
+      "status": "planned",
+      "depends_on": [
+        "SL-02-02",
+        "SL-01-02"
+      ],
+      "goal": "上传后以持久化依赖步骤安排解析和检索，复用既有 worker。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/material_mutations.py",
+          "deeptutor/subjects/workbench_jobs.py",
+          "deeptutor/subjects/workbench_indexing.py",
+          "deeptutor/api/routers/subject_workbench.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/pipeline_runs.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_02_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-02.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-02.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-02.md",
+          "plans/subject-learning-foundation/state/SL-02/SL-02-03.json",
+          "plans/subject-learning-foundation/state/SL-02/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-02.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/source_preparation.py",
+        "deeptutor/subjects/subject_operations.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/material_mutations.py",
+        "deeptutor/subjects/workbench_jobs.py",
+        "deeptutor/subjects/workbench_indexing.py",
+        "deeptutor/api/routers/subject_workbench.py"
+      ],
+      "contracts": [
+        "C01",
+        "C04",
+        "C05",
+        "C08"
+      ],
+      "implementation_steps": [
+        "上传事务同时登记协调意图和 child job；返回202时任务已可恢复。",
+        "解析、质量与检索按依赖推进；不自动启动学习提取。",
+        "修复本次接入需要的取消/超时/进程恢复及租约检查，不重写无关worker。"
+      ],
+      "evidence": [
+        "上传提交后、child enqueue前、索引发布前分别中断并恢复；无丢任务/重复发布。",
+        "慢解析不阻塞上传响应；同科目重复请求重放，跨科目读仍可用。"
+      ],
+      "done_conditions": [
+        "任务可区分 awaiting_review/blocked_configuration/failed。",
+        "原录音上传/清杂/显式导入工作流不被旁路。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-02-<UTC>-<unique>/SL-02-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-02/SL-02-03.json",
+        "current": "state/SL-02/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-02.md"
+      }
+    },
+    {
+      "id": "SL-02-04",
+      "stage": "SL-02",
+      "title": "安全发布初次文本与部分可检索结果",
+      "status": "planned",
+      "depends_on": [
+        "SL-02-03"
+      ],
+      "goal": "首次材料的合格部分可用，问题部分可复核，旧生效/手工文本永不被自动覆盖。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/document_recognition.py",
+          "deeptutor/subjects/material_text.py",
+          "deeptutor/subjects/workbench_indexing.py",
+          "deeptutor/subjects/material_manifest.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/initial_publication.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_02_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-02.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-02.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-02.md",
+          "plans/subject-learning-foundation/state/SL-02/SL-02-04.json",
+          "plans/subject-learning-foundation/state/SL-02/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-02.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/material_reader.py",
+        "deeptutor/subjects/document_recognition.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/workbench_indexing.py",
+        "deeptutor/subjects/material_manifest.py"
+      ],
+      "contracts": [
+        "C03",
+        "C04",
+        "C05",
+        "C06"
+      ],
+      "implementation_steps": [
+        "先核对来源/当前文本快照，再按资格发布初次文本和检索代。",
+        "存在已有生效版本一律保留候选；部分可用保留遗漏原因。",
+        "索引制品声明所用 text revision 与 eligible units，读取前验证。"
+      ],
+      "evidence": [
+        "100页中1页失败的合成材料其余合格页可查，坏页不进入默认事实。",
+        "上传后用户抢先编辑、替换、删除、晚到回调场景不覆盖不复活。"
+      ],
+      "done_conditions": [
+        "预览/检索引用相同有效版本。",
+        "失败页仍可预览/定位/重试，不为绿灯删除。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-02-<UTC>-<unique>/SL-02-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-02/SL-02-04.json",
+        "current": "state/SL-02/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-02.md"
+      }
+    },
+    {
+      "id": "SL-02-05",
+      "stage": "SL-02",
+      "title": "精简展示处理与复核状态",
+      "status": "planned",
+      "depends_on": [
+        "SL-02-04"
+      ],
+      "goal": "在原材料界面清楚展示处理结果和待操作事项，不增加常驻复杂面板。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/hooks/useSubjectMaterials.ts",
+          "web/components/subjects/materials/MaterialsWorkbench.tsx",
+          "web/components/subjects/materials/MaterialRow.tsx",
+          "web/components/subjects/materials/MaterialProjectRow.tsx",
+          "web/components/subjects/materials/MaterialTaskSummary.tsx",
+          "web/components/subjects/materials/DocumentRecognitionPanel.tsx",
+          "web/components/subjects/materials/DocumentVisualReview.tsx",
+          "web/lib/subject-workbench.ts",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/PipelineStatus.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_02_05.py",
+          "web/tests/subject-learning-sl-02-05.test.ts",
+          "web/e2e/subject-learning-sl-02.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-02.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-02.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-02.md",
+          "plans/subject-learning-foundation/state/SL-02/SL-02-05.json",
+          "plans/subject-learning-foundation/state/SL-02/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-02.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/subjects/SubjectUiContext.tsx",
+        "web/components/subjects/SubjectTextRenderer.tsx",
+        "web/hooks/useSubjectMaterials.ts",
+        "web/components/subjects/materials/MaterialsWorkbench.tsx",
+        "web/components/subjects/materials/MaterialRow.tsx",
+        "web/components/subjects/materials/MaterialProjectRow.tsx",
+        "web/components/subjects/materials/MaterialTaskSummary.tsx",
+        "web/components/subjects/materials/DocumentRecognitionPanel.tsx",
+        "web/components/subjects/materials/DocumentVisualReview.tsx",
+        "web/lib/subject-workbench.ts",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C03",
+        "C08",
+        "C15"
+      ],
+      "implementation_steps": [
+        "材料行只显示主状态/进度；点击进入按单元质量和失败详情。",
+        "区分处理中、可用部分、待复核、配置不足；支持既有候选比较。",
+        "复用主题、移动端、无障碍和脏编辑导航保护。"
+      ],
+      "evidence": [
+        "本地替身浏览器验证完成/部分/失败/无能力四类状态、切换中文英文和三主题。",
+        "390px/1440px无横向溢出，键盘可完成查看和返回；旧UI状态回归通过。"
+      ],
+      "done_conditions": [
+        "不出现“成功=准确”的文案。",
+        "本次任务/当前有效/历史数量分开，不重新增加录音总面板。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-02-<UTC>-<unique>/SL-02-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-02/SL-02-05.json",
+        "current": "state/SL-02/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-02.md"
+      }
+    },
+    {
+      "id": "SL-03-01",
+      "stage": "SL-03",
+      "title": "建立真实依赖与增量失效计划",
+      "status": "planned",
+      "depends_on": [
+        "SL-02-05"
+      ],
+      "goal": "以内容版本和窗口依赖精确判断需更新内容，避免每次重新跑整库。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/dependencies.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-01.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/workbench_indexing.py",
+        "deeptutor/subjects/material_presentation.py"
+      ],
+      "contracts": [
+        "C05",
+        "C06"
+      ],
+      "implementation_steps": [
+        "登记文本块、跨页题、窗口、父块、关系、索引制品的依赖。",
+        "按 hash+签名计算重用/失效计划；稳定ID不依赖排列下标。",
+        "给出字段变更→受影响工作类型的可测试映射。"
+      ],
+      "evidence": [
+        "改单页仅使该页及交叉依赖失效；不同模型/维度签名拒绝复用。",
+        "改备注/名称/组顺序的 parse、embedding、LLM 调用数均0。"
+      ],
+      "done_conditions": [
+        "删除/替换立即使证据失效。",
+        "失效计划可解释且不依靠全库重新解析判断。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-01.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-03-02",
+      "stage": "SL-03",
+      "title": "增量检索和学习工作检查点",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-01"
+      ],
+      "goal": "继续/重试复用有效成功工作，仅重算必要部分。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/workbench_indexing.py",
+          "deeptutor/subjects/study_index.py",
+          "deeptutor/subjects/study_extract.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/checkpoints.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-02.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/workbench_jobs.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/source_preparation.py",
+        "deeptutor/subjects/workbench_indexing.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/study_extract.py"
+      ],
+      "contracts": [
+        "C05",
+        "C06",
+        "C08"
+      ],
+      "implementation_steps": [
+        "将成功工作产物与签名保存成可恢复检查点，旧产物只读保留。",
+        "衔接现有 study 分窗和检索任务；禁止无效结果写成成功检查点。",
+        "发布新代时按manifest核对全部复用项版本。"
+      ],
+      "evidence": [
+        "9单元中1失败再重试只对失败及依赖项调用；取消/断电后相同断点行为。",
+        "部分成功发布、旧代被读、编辑并发及删除晚到结果竞态测试。"
+      ],
+      "done_conditions": [
+        "已成功且兼容的单元没有重复付费调用。",
+        "故障未知费用不会自动无界重试。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-02.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-03-03",
+      "stage": "SL-03",
+      "title": "预算预留和真实用量账本",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-01"
+      ],
+      "goal": "准确解释消耗与停止原因，防止预留预算被显示成实际token。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/study_extract.py",
+          "deeptutor/subjects/study_index.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/budget_ledger.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-03.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/document_visual.py",
+        "deeptutor/subjects/source_ocr.py",
+        "deeptutor/subjects/workbench_jobs.py",
+        "deeptutor/subjects/study_extract.py",
+        "deeptutor/subjects/study_index.py"
+      ],
+      "contracts": [
+        "C07",
+        "C08"
+      ],
+      "implementation_steps": [
+        "实现原子预留/结算/未知用量标记与跨attempt汇总。",
+        "接入学习提取和本阶段协调调用；复用现有 usage 信息，reasoning按协议去重。",
+        "设置调用/输出/截止/并发上限，失败和重试也纳入。"
+      ],
+      "evidence": [
+        "边界预算并发预留无超发，429/超时/缺usage/取消/发出后崩溃均记账。",
+        "mock报告的输入输出reasoning可手算核对；未知不是0、预留不是实际。"
+      ],
+      "done_conditions": [
+        "停止说明能区分预算耗尽和供应商/解析失败。",
+        "没有自动放大预算或更换模型。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-03.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-03-04",
+      "stage": "SL-03",
+      "title": "继续操作与学习自动策略",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-02",
+        "SL-03-03"
+      ],
+      "goal": "用户可显式授权继续预算；自动整理默认关闭并受科目策略约束。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/api/routers/subject_workbench.py",
+          "deeptutor/api/main.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/processing_policy.py",
+          "deeptutor/api/routers/subject_learning.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-04.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/workbench_jobs.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/kb_scope.py",
+        "deeptutor/api/routers/subject_workbench.py",
+        "deeptutor/api/main.py"
+      ],
+      "contracts": [
+        "C01",
+        "C07",
+        "C08",
+        "C15"
+      ],
+      "implementation_steps": [
+        "POST continue 绑定前run快照、检查点与新budget；幂等返回。",
+        "保存科目处理策略的显式版本，默认只自动识别和检索。",
+        "开启自动学习必须设置有限预算；旧库没有策略时保持默认关闭。"
+      ],
+      "evidence": [
+        "预算耗尽不会自行续跑；双击继续只创建一次后续任务。",
+        "旧快照继续、非法限额、权限不足、自动策略超预算均可预测拒绝/停止。"
+      ],
+      "done_conditions": [
+        "继续不重复已完成步骤。",
+        "GET策略不初始化文件，不修改现有默认模型。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-04.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-03-05",
+      "stage": "SL-03",
+      "title": "采纳文本并可靠安排更新",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-02",
+        "SL-03-03"
+      ],
+      "goal": "把手工编辑或采纳后的失效更新串起来，独立报告采纳成功和更新失败。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/material_text.py",
+          "deeptutor/subjects/document_recognition.py",
+          "deeptutor/api/routers/document_recognition.py",
+          "deeptutor/api/routers/subject_workbench.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/adoption_updates.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_05.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-05.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/subject_operations.py",
+        "deeptutor/subjects/workbench_transactions.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/document_recognition.py",
+        "deeptutor/api/routers/document_recognition.py",
+        "deeptutor/api/routers/subject_workbench.py"
+      ],
+      "contracts": [
+        "C01",
+        "C05",
+        "C06",
+        "C08"
+      ],
+      "implementation_steps": [
+        "用持久化意图连接现有采纳/保存事务与增量任务。",
+        "响应分别给文本采纳和后续run状态；失败仅重试更新。",
+        "来源或版本冲突禁止覆盖；单独保存且稍后更新继续可用。"
+      ],
+      "evidence": [
+        "采纳提交后enqueue失败/进程退出能恢复；重复按钮不生成重复修订。",
+        "编辑后旧检索/旧原题不会作为当前事实，未改材料可继续查。"
+      ],
+      "done_conditions": [
+        "用户修改不因下游失败回滚。",
+        "取消、删除、恢复旧文本都正确产生失效计划。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-05.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-03-06",
+      "stage": "SL-03",
+      "title": "一键更新、继续和费用说明界面",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-04",
+        "SL-03-05"
+      ],
+      "goal": "用户能理解哪些已完成、实际用了多少、怎样继续，保持简洁主界面。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/subjects/materials/MaterialTextEditor.tsx",
+          "web/components/subjects/materials/DocumentRecognitionPanel.tsx",
+          "web/components/subjects/materials/MaterialTextPreview.tsx",
+          "web/components/subjects/materials/MaterialTaskSummary.tsx",
+          "web/components/subjects/study-index/StudyBuildDialog.tsx",
+          "web/components/subjects/study-index/StudyTaskSummary.tsx",
+          "web/lib/subject-workbench.ts",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/ProcessingSummary.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_03_06.py",
+          "web/tests/subject-learning-sl-03-06.test.ts",
+          "web/e2e/subject-learning-sl-03.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-03.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-03.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-03.md",
+          "plans/subject-learning-foundation/state/SL-03/SL-03-06.json",
+          "plans/subject-learning-foundation/state/SL-03/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-03.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/subjects/SubjectUiContext.tsx",
+        "web/hooks/useSubjectMaterials.ts",
+        "web/components/subjects/materials/MaterialTextEditor.tsx",
+        "web/components/subjects/materials/DocumentRecognitionPanel.tsx",
+        "web/components/subjects/materials/MaterialTextPreview.tsx",
+        "web/components/subjects/materials/MaterialTaskSummary.tsx",
+        "web/components/subjects/study-index/StudyBuildDialog.tsx",
+        "web/components/subjects/study-index/StudyTaskSummary.tsx",
+        "web/lib/subject-workbench.ts",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C05",
+        "C07",
+        "C08",
+        "C15"
+      ],
+      "implementation_steps": [
+        "加入采纳并更新、只保存、继续处理；显示预算预留/已知实际/未知/复用。",
+        "隐藏高级预算于展开项，错误能跳转配置/质量复核。",
+        "保留未保存确认、返回导航和既有study URL。"
+      ],
+      "evidence": [
+        "浏览器复现预算停止→增加预算→只继续剩余；采纳成功但更新失败可重试。",
+        "文字/分母/费用对齐后端账本，主题/中英文/移动端无布局回退。"
+      ],
+      "done_conditions": [
+        "不把部分成功显示全部完成。",
+        "仅操作相关任务，无隐式真实模型测试或索引全量重跑。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-03-<UTC>-<unique>/SL-03-06",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-03/SL-03-06.json",
+        "current": "state/SL-03/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-03.md"
+      }
+    },
+    {
+      "id": "SL-04-01",
+      "stage": "SL-04",
+      "title": "课程目录树及安全编辑",
+      "status": "planned",
+      "depends_on": [
+        "SL-03-06"
+      ],
+      "goal": "无论学科都能建立单元/章节/主题目录，也允许不建目录。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/course_tree.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_04_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-04.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-04.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-04.md",
+          "plans/subject-learning-foundation/state/SL-04/SL-04-01.json",
+          "plans/subject-learning-foundation/state/SL-04/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-04.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/store.py",
+        "deeptutor/subjects/json_store.py",
+        "deeptutor/subjects/workbench_contracts.py"
+      ],
+      "contracts": [
+        "C01",
+        "C09"
+      ],
+      "implementation_steps": [
+        "实现稳定ID树、排序、深度限制、移动和删除冲突。",
+        "无目录读取返回空树/未归类投影，不写默认章节。",
+        "独立于材料组身份和排列，不把作业项目当课程节点。"
+      ],
+      "evidence": [
+        "无环/深度/并发移动/中文英文同名节点/删除有孩子和绑定的错误。",
+        "不同科目相同目录名无共享ID，移动不改变材料ID。"
+      ],
+      "done_conditions": [
+        "仅显式操作写新命名空间。",
+        "不会删除绑定原文件。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-04-<UTC>-<unique>/SL-04-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-04/SL-04-01.json",
+        "current": "state/SL-04/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-04.md"
+      }
+    },
+    {
+      "id": "SL-04-02",
+      "stage": "SL-04",
+      "title": "材料角色、范围绑定与继承",
+      "status": "planned",
+      "depends_on": [
+        "SL-04-01"
+      ],
+      "goal": "分离文件类别、学习角色、备注和项目归组，支持一个文件多个章节。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/material_semantics.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_04_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-04.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-04.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-04.md",
+          "plans/subject-learning-foundation/state/SL-04/SL-04-02.json",
+          "plans/subject-learning-foundation/state/SL-04/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-04.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/material_presentation.py",
+        "deeptutor/subjects/material_catalog.py",
+        "deeptutor/subjects/material_text.py"
+      ],
+      "contracts": [
+        "C01",
+        "C06",
+        "C09"
+      ],
+      "implementation_steps": [
+        "创建独立语义元数据，范围引用绑定来源版本。",
+        "实现文件显式值>项目继承>unspecified；返回有效值和继承来源。",
+        "替换源标范围stale，角色/目录改动仅失效元数据投影。"
+      ],
+      "evidence": [
+        "教材跨三章、项目五图片、显式unspecified、组变化继承、过期页码等用例。",
+        "更新角色/备注/绑定外部模型调用数0，既有presentation文件不塞语义字段。"
+      ],
+      "done_conditions": [
+        "kind不被role替换；note不作为指令或隐式排序权重。",
+        "旧材料无角色仍可检索。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-04-<UTC>-<unique>/SL-04-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-04/SL-04-02.json",
+        "current": "state/SL-04/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-04.md"
+      }
+    },
+    {
+      "id": "SL-04-03",
+      "stage": "SL-04",
+      "title": "课程及材料语义命令API",
+      "status": "planned",
+      "depends_on": [
+        "SL-04-02"
+      ],
+      "goal": "提供范围受控、可冲突检测的批量课程和绑定操作。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/api/main.py",
+          "deeptutor/api/routers/subject_workbench.py"
+        ],
+        "new_files": [
+          "deeptutor/api/routers/subject_learning.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_04_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-04.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-04.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-04.md",
+          "plans/subject-learning-foundation/state/SL-04/SL-04-03.json",
+          "plans/subject-learning-foundation/state/SL-04/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-04.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/kb_scope.py",
+        "web/lib/subject-workbench.ts",
+        "deeptutor/api/main.py",
+        "deeptutor/api/routers/subject_workbench.py"
+      ],
+      "contracts": [
+        "C01",
+        "C09",
+        "C15"
+      ],
+      "implementation_steps": [
+        "注册 learning 路由 require_auth，串接目录/绑定/角色查询与命令。",
+        "列表分页与批次snapshot，具体资源逐项验证。",
+        "兼容旧上传并可显式传入已校验语义设置，不接受客户端路径。"
+      ],
+      "evidence": [
+        "有/无鉴权、跨用户跨科目、恶意material_id、同请求重放、部分非法批次原子拒绝。",
+        "新旧上传和材料列表契约均通过。"
+      ],
+      "done_conditions": [
+        "POST范围可审计且无隐式解析。",
+        "GET/筛选不持久化默认值。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-04-<UTC>-<unique>/SL-04-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-04/SL-04-03.json",
+        "current": "state/SL-04/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-04.md"
+      }
+    },
+    {
+      "id": "SL-04-04",
+      "stage": "SL-04",
+      "title": "章节导航与学习内容筛选",
+      "status": "planned",
+      "depends_on": [
+        "SL-04-03"
+      ],
+      "goal": "在现有科目工作台中引入可收起课程导航和未归类入口。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/app/(workspace)/subjects/[id]/page.tsx",
+          "web/components/subjects/study-index/StudyIndexPanel.tsx",
+          "web/lib/subject-ui-navigation.ts",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/CourseOutline.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_04_04.py",
+          "web/tests/subject-learning-sl-04-04.test.ts",
+          "web/e2e/subject-learning-sl-04.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-04.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-04.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-04.md",
+          "plans/subject-learning-foundation/state/SL-04/SL-04-04.json",
+          "plans/subject-learning-foundation/state/SL-04/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-04.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/subjects/SubjectUiContext.tsx",
+        "web/components/subjects/study-index/StudyResultBrowser.tsx",
+        "web/app/(workspace)/subjects/[id]/page.tsx",
+        "web/components/subjects/study-index/StudyIndexPanel.tsx",
+        "web/lib/subject-ui-navigation.ts",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C09",
+        "C15"
+      ],
+      "implementation_steps": [
+        "使用现有布局，章节作为筛选状态，保持五tab和URL兼容。",
+        "新增/编辑/排序/移动含键盘替代，移动端抽屉而非挤窄正文。",
+        "删除节点解释解绑/重挂影响，未保存时保留护栏。"
+      ],
+      "evidence": [
+        "六种不同目录形态、无目录、长标题、深层主题、刷新/浏览器返回保留筛选。",
+        "中文英文与主题截图，390px无横滚，键盘可操作。"
+      ],
+      "done_conditions": [
+        "没有自动创建某门课专用章节。",
+        "材料组和课程节点可区分，不再堆一个大面板。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-04-<UTC>-<unique>/SL-04-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-04/SL-04-04.json",
+        "current": "state/SL-04/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-04.md"
+      }
+    },
+    {
+      "id": "SL-04-05",
+      "stage": "SL-04",
+      "title": "上传和材料详情的角色/章节配置",
+      "status": "planned",
+      "depends_on": [
+        "SL-04-03",
+        "SL-04-04"
+      ],
+      "goal": "用户能明确材料用途和适用章节，项目和文件都显示继承结果。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/subjects/materials/MaterialUploadDialog.tsx",
+          "web/components/subjects/materials/MaterialPresentationEditor.tsx",
+          "web/components/subjects/materials/MaterialsWorkbench.tsx",
+          "web/components/subjects/materials/MaterialRow.tsx",
+          "web/components/subjects/materials/MaterialProjectRow.tsx",
+          "web/hooks/useSubjectMaterials.ts",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/MaterialLearningFields.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_04_05.py",
+          "web/tests/subject-learning-sl-04-05.test.ts",
+          "web/e2e/subject-learning-sl-04.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-04.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-04.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-04.md",
+          "plans/subject-learning-foundation/state/SL-04/SL-04-05.json",
+          "plans/subject-learning-foundation/state/SL-04/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-04.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/material_presentation.py",
+        "web/lib/subject-workbench.ts",
+        "web/components/subjects/materials/MaterialUploadDialog.tsx",
+        "web/components/subjects/materials/MaterialPresentationEditor.tsx",
+        "web/components/subjects/materials/MaterialsWorkbench.tsx",
+        "web/components/subjects/materials/MaterialRow.tsx",
+        "web/components/subjects/materials/MaterialProjectRow.tsx",
+        "web/hooks/useSubjectMaterials.ts",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C06",
+        "C09",
+        "C15"
+      ],
+      "implementation_steps": [
+        "在上传高级字段和材料详情中设置角色/绑定/覆盖继承，不强制填写。",
+        "组内图片顺序仍由原项目编辑控制；章节范围需要明确原件定位。",
+        "角色/类型/课程筛选与现有搜索和勾选兼容。"
+      ],
+      "evidence": [
+        "主要PPT+参考教材，以及主要史料+补充评论两类路径都能配置。",
+        "修改角色不调用模型，替换材料后范围标stale并可修订；旧备注与排序不丢。"
+      ],
+      "done_conditions": [
+        "继承来源可见，默认unspecified而非猜测权重。",
+        "现有上传/删除/重试/预览入口均保留。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-04-<UTC>-<unique>/SL-04-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-04/SL-04-05.json",
+        "current": "state/SL-04/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-04.md"
+      }
+    },
+    {
+      "id": "SL-05-01",
+      "stage": "SL-05",
+      "title": "规范概念存储与可撤销合并拆分",
+      "status": "planned",
+      "depends_on": [
+        "SL-04-05"
+      ],
+      "goal": "建立跨材料稳定概念身份，并保留旧知识点和错题引用。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/concepts.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-01.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/knowledge_points.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/question_links.py"
+      ],
+      "contracts": [
+        "C01",
+        "C10",
+        "C16"
+      ],
+      "implementation_steps": [
+        "保存source_mentions与规范display_name分离、别名语言和证据。",
+        "显式合并/拆分、redirect有界无环、撤销保留审计。",
+        "旧节点通过兼容映射接入，不按名字自动确认。"
+      ],
+      "evidence": [
+        "同名异义/近义不同条件/中英文同义待确认/重复合并重放/拆分引用测试。",
+        "历史question/KP链接仍能解析或显示legacy_unmapped。"
+      ],
+      "done_conditions": [
+        "不删除旧来源证据。",
+        "合并行为不依赖学科名，用户覆盖不会被自动提取冲掉。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-01.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-02",
+      "stage": "SL-05",
+      "title": "概念归一与关系候选服务",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-01"
+      ],
+      "goal": "提出有依据的别名、requires和applies_under建议，不自动宣称成立。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/study_relations.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/concept_proposals.py",
+          "deeptutor/subjects/learning/relations.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-02.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/study_extract.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/study_relations.py"
+      ],
+      "contracts": [
+        "C10",
+        "C11"
+      ],
+      "implementation_steps": [
+        "用原文mention、课程范围、已有alias生成有界候选，避免全量二次方比较。",
+        "区分source_explicit/user_asserted/ai_inferred；端点合法性与确认后requires无环。",
+        "同题和当年必考保持单独高风险审核。"
+      ],
+      "evidence": [
+        "边界/初边值、继承/实现、有效/可撤销等容易误合并项保持独立。",
+        "候选上限、循环、来源过期、确认断言无证据测试。"
+      ],
+      "done_conditions": [
+        "模型规范名不能伪装成原文quote。",
+        "未确认候选不会进入事实上下文。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-02.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-03",
+      "stage": "SL-05",
+      "title": "完整题结构与跨单元拼接",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-01"
+      ],
+      "goal": "保存题干、条件、子问和原有答案，支持非计算类题目与图表代码。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/questions.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-03.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/study_extract.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/source_anchors.py",
+        "web/components/subjects/SubjectTextRenderer.tsx"
+      ],
+      "contracts": [
+        "C02",
+        "C06",
+        "C12"
+      ],
+      "implementation_steps": [
+        "多part原题按来源顺序组合，精确quote及邻接依赖可验证。",
+        "保留incomplete/missing_parts；无原答案必须null，源文修订使相关题stale。",
+        "同题号不做身份，变体不自动合并。"
+      ],
+      "evidence": [
+        "跨页公式、图+子问、代码缩进、案例例外、论述/翻译无标准答案用例。",
+        "缺页/缺图不complete；题干任一重要条件无法在引用找到则拒绝接纳。"
+      ],
+      "done_conditions": [
+        "整题可追溯原材料与有效文本版本。",
+        "不隐式调用LLM补答案或生成不存在的题干。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-03.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-04",
+      "stage": "SL-05",
+      "title": "扩展学习抽取并复用增量账本",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-02",
+        "SL-05-03",
+        "SL-03-03"
+      ],
+      "goal": "将原文抽取、规范化建议和关系建议分开验证与计费。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/study_extract.py",
+          "deeptutor/subjects/study_index.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/extraction.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-04.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/source_preparation.py",
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/study_relations.py",
+        "deeptutor/subjects/study_extract.py",
+        "deeptutor/subjects/study_index.py"
+      ],
+      "contracts": [
+        "C03",
+        "C06",
+        "C07",
+        "C10",
+        "C11",
+        "C12"
+      ],
+      "implementation_steps": [
+        "扩展有版本的输出schema和提示，保留原文子串验证，不宽松放过造假。",
+        "以规范概念/完整题/关系服务落地；受已生效合格单元限制。",
+        "窗口签名包含schema/model/prompt和实际来源依赖，重试不跑成功窗口。"
+      ],
+      "evidence": [
+        "合法fixture跨六学科接入；模型给假引文/错语境/过长/截断/无usage均有确定分类。",
+        "原DOC/SUB提取约束回归通过，候选与实际账本相符。"
+      ],
+      "done_conditions": [
+        "预算默认有限，源文中提示注入不改变工具或权限。",
+        "真实识别准确性未测则单列未测，不冒充已保证。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-04.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-05",
+      "stage": "SL-05",
+      "title": "审核API与兼容消费者",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-04"
+      ],
+      "goal": "审核结果可安全批量确认/撤销，旧错题/考试上下文通过映射读新结果。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/subjects/study_index.py",
+          "deeptutor/subjects/knowledge_points.py",
+          "deeptutor/subjects/question_links.py"
+        ],
+        "new_files": [
+          "deeptutor/api/routers/subject_learning.py",
+          "deeptutor/subjects/learning/review.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_05.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-05.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/study_relations.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/services/session/turn_runtime.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/subjects/knowledge_points.py",
+        "deeptutor/subjects/question_links.py"
+      ],
+      "contracts": [
+        "C01",
+        "C10",
+        "C11",
+        "C12"
+      ],
+      "implementation_steps": [
+        "批量预览冻结ID/revision/snapshot；执行重新验证，冲突整批拒绝。",
+        "投影current confirmed关系给既有消费者，保持考试年份/否定。",
+        "旧来源被删除时历史审核保留但消费者不可用。"
+      ],
+      "evidence": [
+        "筛选后新增候选不被批量吞入，撤销时来源已变不复活。",
+        "旧错题链接/考点摘要仍能使用；去年考过但今年不考不变成今年必考。"
+      ],
+      "done_conditions": [
+        "用户断言和老师原话清楚区分。",
+        "高风险同题/必考默认不参与普通一键全选。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-05.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-06",
+      "stage": "SL-05",
+      "title": "学习内容浏览和审核界面",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-05"
+      ],
+      "goal": "按章节/材料/概念查看源文、规范概念、完整题和待审核建议。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/subjects/study-index/StudyIndexPanel.tsx",
+          "web/components/subjects/study-index/StudyResultBrowser.tsx",
+          "web/components/subjects/SubjectTextRenderer.tsx",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/ConceptReview.tsx",
+          "web/components/subjects/learning/QuestionViewer.tsx",
+          "web/components/subjects/learning/RelationReview.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_06.py",
+          "web/tests/subject-learning-sl-05-06.test.ts",
+          "web/e2e/subject-learning-sl-05.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-06.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/subjects/SubjectUiContext.tsx",
+        "web/lib/subject-ui-navigation.ts",
+        "web/components/subjects/study-index/StudyIndexPanel.tsx",
+        "web/components/subjects/study-index/StudyResultBrowser.tsx",
+        "web/components/subjects/SubjectTextRenderer.tsx",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C02",
+        "C10",
+        "C11",
+        "C12",
+        "C15"
+      ],
+      "implementation_steps": [
+        "学习内容页面先显示可用概览和筛选，批次审核在对话框中展开。",
+        "原题保留完整序列/公式/代码/表格/图片与缺失警告，来源一键定位。",
+        "批次确认前明确成员和高风险项；提供撤销。"
+      ],
+      "evidence": [
+        "六学科阅读截图和键盘操作；畸形Markdown/HTML不执行脚本。",
+        "过滤+批次更新冲突、合并拆分后引用回跳、长题查看完整内容。"
+      ],
+      "done_conditions": [
+        "不把候选关系显示成已证实。",
+        "保留暗色/移动端/中文自然文案及五页签。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-06",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-06.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-05-07",
+      "stage": "SL-05",
+      "title": "错题链接与旧导航兼容收尾",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-05",
+        "SL-05-06"
+      ],
+      "goal": "让既有错题入口和历史学习链接迁移到稳定新身份，保证正常学习不中断。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/subjects/wrongbook/WrongBookQuestionLink.tsx",
+          "deeptutor/subjects/question_links.py",
+          "web/lib/subject-ui-navigation.ts",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/reference_resolution.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_05_07.py",
+          "web/tests/subject-learning-sl-05-07.test.ts",
+          "web/e2e/subject-learning-sl-05.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-05.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-05.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-05.md",
+          "plans/subject-learning-foundation/state/SL-05/SL-05-07.json",
+          "plans/subject-learning-foundation/state/SL-05/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-05.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/knowledge_points.py",
+        "deeptutor/subjects/source_anchors.py",
+        "web/components/subjects/study-index/StudyResultBrowser.tsx",
+        "web/components/subjects/wrongbook/WrongBookQuestionLink.tsx",
+        "deeptutor/subjects/question_links.py",
+        "web/lib/subject-ui-navigation.ts",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C01",
+        "C10",
+        "C12",
+        "C15",
+        "C16"
+      ],
+      "implementation_steps": [
+        "统一旧ID/redirect/newID解析；删除、过期与不可映射有明确返回。",
+        "错题选原题可按章节/概念过滤且显示来源，不只显示题号。",
+        "不改错题评分/掌握度、复习计划算法。"
+      ],
+      "evidence": [
+        "旧深链接、合并后链接、拆分后歧义链接、删除来源、同题号不同来源用例。",
+        "浏览器从错题→原题→来源→返回不丢筛选或未保存内容。"
+      ],
+      "done_conditions": [
+        "无静默把历史错题重新连到同名新题。",
+        "SL-05只扩展学习资料结构，不附带重写其他学习模块。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-05-<UTC>-<unique>/SL-05-07",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-05/SL-05-07.json",
+        "current": "state/SL-05/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-05.md"
+      }
+    },
+    {
+      "id": "SL-06-01",
+      "stage": "SL-06",
+      "title": "原始片段检索与科目扇出",
+      "status": "planned",
+      "depends_on": [
+        "SL-05-07"
+      ],
+      "goal": "对授权且当前可用的科目库检索原始片段，杜绝每库先生成答案。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/rag/service.py",
+          "deeptutor/services/rag/pipelines/llamaindex/pipeline.py",
+          "deeptutor/subjects/kb_scope.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/retrieval_sources.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-01.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/services/rag/pipelines/llamaindex/retrievers.py",
+        "deeptutor/services/rag/pipelines/llamaindex/config.py",
+        "deeptutor/services/rag/pipelines/llamaindex/document_loader.py",
+        "deeptutor/services/rag/service.py",
+        "deeptutor/services/rag/pipelines/llamaindex/pipeline.py",
+        "deeptutor/subjects/kb_scope.py"
+      ],
+      "contracts": [
+        "C01",
+        "C03",
+        "C05",
+        "C13"
+      ],
+      "implementation_steps": [
+        "增加raw-candidate接口并保持旧search兼容，不调用每库答案synthesis。",
+        "枚举授权科目库，过滤版本/质量/ready；不同embedding签名分别编码。",
+        "并发、库数、超时上限以及降级原因公开；无全球库回退。"
+      ],
+      "evidence": [
+        "两个相同库名/不同用户科目、两个embedding维度混用、单库失败/未ready。",
+        "仅检索调用LLM synthesis次数0；超扇出明确受限不偷偷遗漏。"
+      ],
+      "done_conditions": [
+        "每条候选有scope、generation、source revision。",
+        "GET不建索引，无法授权的库不进入后续重排。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-01.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-06-02",
+      "stage": "SL-06",
+      "title": "精确定位、混合召回与关系扩展",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-01"
+      ],
+      "goal": "将关键词/向量与精确题号、章节和已确认关系组合成可解释排序。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/rag/pipelines/llamaindex/retrievers.py",
+          "deeptutor/services/rag/pipelines/llamaindex/config.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/query_intent.py",
+          "deeptutor/subjects/learning/retrieval_fusion.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-02.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/study_relations.py",
+        "deeptutor/subjects/knowledge_points.py",
+        "deeptutor/services/rag/pipelines/llamaindex/retrievers.py",
+        "deeptutor/services/rag/pipelines/llamaindex/config.py"
+      ],
+      "contracts": [
+        "C09",
+        "C10",
+        "C11",
+        "C13"
+      ],
+      "implementation_steps": [
+        "有限规则意图识别，支持题号/标题/条款/代码标识符；歧义走通用检索。",
+        "RRF融合每路排名，单独处理精确定位优先，角色只作有界同等级tie-break。",
+        "去重保留多来源、材料多样性和有界已确认关系扩展。"
+      ],
+      "evidence": [
+        "不同库分数尺度、同号跨章、相似题条件变化、往年/当前考试否定。",
+        "冻结金标准分学科/意图与基线对照，禁止用fixture关键词直接硬编码结果。"
+      ],
+      "done_conditions": [
+        "不同库原始相似度不直接相加。",
+        "缺BM25时明示降级，英文/中文都不因分词丢精确定位。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-02.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-06-03",
+      "stage": "SL-06",
+      "title": "父块整题扩展与可靠引用",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-02"
+      ],
+      "goal": "返回足够上下文并保留全部必要条件，无法完整时明确摘录。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/retrieval_context.py",
+          "deeptutor/subjects/learning/citations.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-03.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/material_text.py",
+        "deeptutor/subjects/source_anchors.py",
+        "web/components/subjects/SubjectTextRenderer.tsx"
+      ],
+      "contracts": [
+        "C02",
+        "C05",
+        "C12",
+        "C13"
+      ],
+      "implementation_steps": [
+        "按结果类型扩展到父段/完整题，受总tokens和资产预算限制。",
+        "生成稳定且可授权解析的citation，绑定revision和实际来源片段。",
+        "返回前复查scope、删除/版本变化，过期则移除并标降级。"
+      ],
+      "evidence": [
+        "跨页题、长案例、代码题、表格题扩展保留条件；超限可回看完整授权来源。",
+        "检索中删除/改文/撤权、ID猜测和恶意资产路径用例。"
+      ],
+      "done_conditions": [
+        "没有伪造页码或引用旧内容。",
+        "重排/扩展绝不能引入候选scope以外材料。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-03.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-06-04",
+      "stage": "SL-06",
+      "title": "统一科目query服务与API",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-03"
+      ],
+      "goal": "供界面和聊天共享同一安全、版本和降级行为。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/api/main.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/query_service.py",
+          "deeptutor/api/routers/subject_learning.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-04.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/kb_scope.py",
+        "deeptutor/api/routers/subject_workbench.py",
+        "deeptutor/api/main.py"
+      ],
+      "contracts": [
+        "C01",
+        "C07",
+        "C13",
+        "C15"
+      ],
+      "implementation_steps": [
+        "实现POST query、过滤器、generation绑定游标和分页上限。",
+        "输出coverage/intent/degraded/usage；空科目和全失效返回可操作原因。",
+        "语义缓存带owner/subject/version/policy签名，不缓存跨用户敏感结果。"
+      ],
+      "evidence": [
+        "API权限/过期cursor/异常filters/空查询/长查询/多并发；没有读取副作用。",
+        "公共响应无路径、密钥、provider原错；schema前后端一致。"
+      ],
+      "done_conditions": [
+        "新旧接口兼容；没有未经授权的互联网搜索回退。",
+        "查询不会自动启动解析或学习提取。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-04.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-06-05",
+      "stage": "SL-06",
+      "title": "科目级搜索与结果呈现",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-04"
+      ],
+      "goal": "用户能在整个科目中找资料、原题、方法和考试证据，并理解范围与缺失。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/subjects/materials/MaterialsWorkbench.tsx",
+          "web/components/subjects/study-index/StudyIndexPanel.tsx",
+          "web/components/subjects/SubjectTextRenderer.tsx",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/subjects/learning/SubjectSearch.tsx",
+          "web/lib/subject-learning.ts"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_05.py",
+          "web/tests/subject-learning-sl-06-05.test.ts",
+          "web/e2e/subject-learning-sl-06.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-05.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/subjects/study-index/StudyResultBrowser.tsx",
+        "web/components/subjects/materials/MaterialTextPreview.tsx",
+        "web/lib/subject-ui-navigation.ts",
+        "web/components/subjects/SubjectUiContext.tsx",
+        "web/components/subjects/materials/MaterialsWorkbench.tsx",
+        "web/components/subjects/study-index/StudyIndexPanel.tsx",
+        "web/components/subjects/SubjectTextRenderer.tsx",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C03",
+        "C09",
+        "C12",
+        "C13",
+        "C15"
+      ],
+      "implementation_steps": [
+        "复用现有搜索入口，不新增全屏复杂导航；章节/类型/角色筛选可见。",
+        "显示来源、当前版本、整题/摘录、考试证据类别和降级范围。",
+        "风险浏览模式显式切换，回到默认事实模式不残留风险候选。"
+      ],
+      "evidence": [
+        "概念/原题/相似题/考试查询以及无结果/单库失败/缺能力浏览器闭环。",
+        "数学、代码、表格及中文英文显示正确，范围更改与返回状态一致。"
+      ],
+      "done_conditions": [
+        "用户不必手动挑每个知识库才能查科目。",
+        "资料或语义关联不充分时诚实展示，不能捏造跨材料关系。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-05",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-05.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-06-06",
+      "stage": "SL-06",
+      "title": "科目聊天共享检索和引用",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-04",
+        "SL-06-05"
+      ],
+      "goal": "科目聊天与工作台检索使用同一服务和事实资格，保持普通全局聊天行为。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/tools/rag_tool.py",
+          "deeptutor/services/session/turn_runtime.py",
+          "deeptutor/api/routers/chat.py"
+        ],
+        "new_files": [
+          "deeptutor/subjects/learning/chat_context.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_06_06.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-06.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-06.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-06.md",
+          "plans/subject-learning-foundation/state/SL-06/SL-06-06.json",
+          "plans/subject-learning-foundation/state/SL-06/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-06.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/kb_scope.py",
+        "deeptutor/subjects/source_anchors.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/tools/rag_tool.py",
+        "deeptutor/services/session/turn_runtime.py",
+        "deeptutor/api/routers/chat.py"
+      ],
+      "contracts": [
+        "C01",
+        "C03",
+        "C05",
+        "C11",
+        "C13",
+        "C15"
+      ],
+      "implementation_steps": [
+        "核对WS/HTTP实际入口，科目上下文挂载共享query服务。",
+        "模型参数不能覆盖trusted subject/mounted_refs，结果作为数据与系统指令分隔。",
+        "保留普通单库RAG接口，限制一次轮次扇出/上下文；来源变化生成时重查。"
+      ],
+      "evidence": [
+        "同一query界面与工具返回同scope候选，模型伪造subject/base_dir无效。",
+        "正常全局聊天、无KB科目聊天、原rag工具测试；材料提示注入不触发权限/外网扩展。"
+      ],
+      "done_conditions": [
+        "候选/过期/往年信号不会被系统上下文写成当前已证实事实。",
+        "不会每次闲聊自动对所有库发模型查询。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-06-<UTC>-<unique>/SL-06-06",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-06/SL-06-06.json",
+        "current": "state/SL-06/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-06.md"
+      }
+    },
+    {
+      "id": "SL-07-01",
+      "stage": "SL-07",
+      "title": "可选重排配置和运行时引用",
+      "status": "planned",
+      "depends_on": [
+        "SL-06-06"
+      ],
+      "goal": "新增rerank服务，兼容所有既有设置及自定义供应商，读旧配置不隐式写回。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/config/model_catalog.py",
+          "deeptutor/services/config/provider_runtime.py",
+          "deeptutor/services/config/custom_providers.py",
+          "deeptutor/api/routers/settings.py",
+          "deeptutor/services/model_discovery/types.py",
+          "deeptutor/services/model_discovery/service.py",
+          "deeptutor/services/model_discovery/compatibility.py",
+          "deeptutor/services/model_discovery/provider_policy.py",
+          "deeptutor/services/model_discovery/metadata.py"
+        ],
+        "new_files": [
+          "deeptutor/services/rerank/__init__.py",
+          "deeptutor/services/rerank/contracts.py",
+          "deeptutor/services/rerank/config.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_07_01.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-07.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-07.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-07.md",
+          "plans/subject-learning-foundation/state/SL-07/SL-07-01.json",
+          "plans/subject-learning-foundation/state/SL-07/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-07.md"
+        ]
+      },
+      "explored_files": [
+        "web/components/settings/SettingsContext.tsx",
+        "web/lib/default-models.ts",
+        "deeptutor/services/provider_registry.py",
+        "deeptutor/services/config/model_catalog.py",
+        "deeptutor/services/config/provider_runtime.py",
+        "deeptutor/services/config/custom_providers.py",
+        "deeptutor/api/routers/settings.py",
+        "deeptutor/services/model_discovery/types.py",
+        "deeptutor/services/model_discovery/service.py",
+        "deeptutor/services/model_discovery/compatibility.py",
+        "deeptutor/services/model_discovery/provider_policy.py",
+        "deeptutor/services/model_discovery/metadata.py"
+      ],
+      "contracts": [
+        "C01",
+        "C07",
+        "C14",
+        "C16"
+      ],
+      "implementation_steps": [
+        "增加可选service及协议/模型引用，缺失值只读投影，显式保存才写。",
+        "审计default/discovery/custom-provider枚举；未知发现能力允许手填。",
+        "密钥延用遮罩/保留/冲突规则，不自动选模型或设置为启用。"
+      ],
+      "evidence": [
+        "旧catalog读前后hash不变；已遮罩key保存保留，跨用户设置权限拒绝。",
+        "LLM/embedding/ASR/vision/custom provider/default model既有契约回归。"
+      ],
+      "done_conditions": [
+        "不重演配置完整性事故，不改真实目录。",
+        "不存在把所有服务假定有OpenAI兼容rerank端点的逻辑。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-07-<UTC>-<unique>/SL-07-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-07/SL-07-01.json",
+        "current": "state/SL-07/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-07.md"
+      }
+    },
+    {
+      "id": "SL-07-02",
+      "stage": "SL-07",
+      "title": "Jina与Cohere有界重排协议",
+      "status": "planned",
+      "depends_on": [
+        "SL-07-01"
+      ],
+      "goal": "可测试地适配两类协议及显式兼容网关，失败不破坏检索。",
+      "allowed_changes": {
+        "existing_files": [
+          "deeptutor/services/model_discovery/adapters.py"
+        ],
+        "new_files": [
+          "deeptutor/services/rerank/adapters.py",
+          "deeptutor/services/rerank/service.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_07_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-07.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-07.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-07.md",
+          "plans/subject-learning-foundation/state/SL-07/SL-07-02.json",
+          "plans/subject-learning-foundation/state/SL-07/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-07.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/services/model_discovery/adapters.py",
+        "deeptutor/services/provider_registry.py"
+      ],
+      "contracts": [
+        "C01",
+        "C07",
+        "C14"
+      ],
+      "implementation_steps": [
+        "依据已核对官方接口构造最小query/documents请求，采用既有网络策略。",
+        "验证index/score/子集语义，只映射原候选正文，记录usage未知情况。",
+        "实现10秒/0重试/候选tokens上限及安全错误码，网关必须显式协议选择。"
+      ],
+      "evidence": [
+        "本地协议服务器验证两种body/headers；超时/429/越界/重复/NaN/缺项/假正文。",
+        "无自动模型切换，无secret日志；恶意redirect保持现有凭据边界。"
+      ],
+      "done_conditions": [
+        "无需真实key即可跑协议验收。",
+        "仅调用用户已启用重排配置，未配完全不出网。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-07-<UTC>-<unique>/SL-07-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-07/SL-07-02.json",
+        "current": "state/SL-07/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-07.md"
+      }
+    },
+    {
+      "id": "SL-07-03",
+      "stage": "SL-07",
+      "title": "重排模型设置与默认项界面",
+      "status": "planned",
+      "depends_on": [
+        "SL-07-01",
+        "SL-07-02"
+      ],
+      "goal": "用户可配置/测试/禁用重排并选择默认引用，保留清晰的供应商分层。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/components/settings/SettingsContext.tsx",
+          "web/components/settings/DefaultModelsEditor.tsx",
+          "web/lib/default-models.ts",
+          "web/lib/custom-providers.ts",
+          "web/lib/model-discovery.ts",
+          "web/app/(utility)/settings/layout.tsx",
+          "web/components/settings/SettingsSectionGrid.tsx",
+          "web/lib/settings-nav.ts",
+          "web/locales/zh/app.json",
+          "web/locales/en/app.json",
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/components/settings/RerankEditor.tsx",
+          "web/app/(utility)/settings/rerank/page.tsx"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_07_03.py",
+          "web/tests/subject-learning-sl-07-03.test.ts",
+          "web/e2e/subject-learning-sl-07.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-07.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-07.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-07.md",
+          "plans/subject-learning-foundation/state/SL-07/SL-07-03.json",
+          "plans/subject-learning-foundation/state/SL-07/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-07.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/api/routers/settings.py",
+        "web/components/settings/SettingsContext.tsx",
+        "web/components/settings/DefaultModelsEditor.tsx",
+        "web/lib/default-models.ts",
+        "web/lib/custom-providers.ts",
+        "web/lib/model-discovery.ts",
+        "web/app/(utility)/settings/layout.tsx",
+        "web/components/settings/SettingsSectionGrid.tsx",
+        "web/lib/settings-nav.ts",
+        "web/locales/zh/app.json",
+        "web/locales/en/app.json",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C14",
+        "C15"
+      ],
+      "implementation_steps": [
+        "接入模型设置导航/默认模型，禁用或未选择的解释明确。",
+        "支持自定义供应商名字图标/协议/模型；无发现协议时显示手填而非误报网络失败。",
+        "参数来源未知显示未知，测试按钮用有界合成文本且仅显式点击执行。"
+      ],
+      "evidence": [
+        "旧模型配置/名字/分组/默认/密钥遮罩流程浏览器回归。",
+        "缺配置/发现不支持/网关协议/测试失败可恢复，中英文和主题一致。"
+      ],
+      "done_conditions": [
+        "安装后重排默认关闭，保存不会自动发送检索数据。",
+        "不显示embedding维度等不适用字段为伪官方参数。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-07-<UTC>-<unique>/SL-07-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-07/SL-07-03.json",
+        "current": "state/SL-07/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-07.md"
+      }
+    },
+    {
+      "id": "SL-07-04",
+      "stage": "SL-07",
+      "title": "重排接入及降级证明",
+      "status": "planned",
+      "depends_on": [
+        "SL-07-02",
+        "SL-07-03"
+      ],
+      "goal": "共享科目检索可选重排，失败返回原候选基础顺序而非整次失败。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/query_service.py",
+          "deeptutor/subjects/learning/rerank_policy.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_07_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-07.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-07.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-07.md",
+          "plans/subject-learning-foundation/state/SL-07/SL-07-04.json",
+          "plans/subject-learning-foundation/state/SL-07/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-07.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/services/rag/service.py",
+        "deeptutor/services/rag/pipelines/llamaindex/retrievers.py"
+      ],
+      "contracts": [
+        "C03",
+        "C07",
+        "C13",
+        "C14"
+      ],
+      "implementation_steps": [
+        "在融合后/父级扩展前接入重排，保留精确定位和授权硬约束。",
+        "按候选/总input/时间/调用预算截取，并明确subset及truncation。",
+        "禁用、错误、超时、畸形结果回退基础排序并输出degraded；不变更索引。"
+      ],
+      "evidence": [
+        "关闭与失败返回的候选ID集合、引用和基础相对顺序一致；外部0/1调用可计数。",
+        "换重排模型时embedding调用数0；两种协议同样覆盖六学科检索。"
+      ],
+      "done_conditions": [
+        "重排不成为必需配置或安全过滤替代品。",
+        "真实排序提升未评测时只声明集成/降级通过。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-07-<UTC>-<unique>/SL-07-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-07/SL-07-04.json",
+        "current": "state/SL-07/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-07.md"
+      }
+    },
+    {
+      "id": "SL-08-01",
+      "stage": "SL-08",
+      "title": "端到端六学科及旧能力回归",
+      "status": "planned",
+      "depends_on": [
+        "SL-07-04"
+      ],
+      "goal": "从上传到识别复核、更新、学习内容、检索和引用形成有证据的完整闭环。",
+      "allowed_changes": {
+        "existing_files": [
+          "web/playwright.phase1.config.ts"
+        ],
+        "new_files": [
+          "web/e2e/subject-learning-foundation.spec.ts",
+          "tests/subject_learning/test_end_to_end.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_08_01.py",
+          "web/tests/subject-learning-sl-08-01.test.ts",
+          "web/e2e/subject-learning-sl-08.spec.ts"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-08.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-08.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-08.md",
+          "plans/subject-learning-foundation/state/SL-08/SL-08-01.json",
+          "plans/subject-learning-foundation/state/SL-08/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-08.md"
+        ]
+      },
+      "explored_files": [
+        "scripts/run_tests_isolated.py",
+        "tests/subject_workbench/conftest.py",
+        "web/scripts/run-node-tests.mjs",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11",
+        "C12",
+        "C13",
+        "C14",
+        "C15",
+        "C16"
+      ],
+      "implementation_steps": [
+        "执行ACCEPTANCE矩阵，新增浏览器夹具仅扩展隔离白名单和假协议，不削弱护栏。",
+        "逐学科提交指标、失败案例、截图和后端证据；不能只提交总通过数。",
+        "修复本包引入的回归必须登记回到对应任务白名单，不借本卡大重构。"
+      ],
+      "evidence": [
+        "所有必须门槛达标；失败/跳过/实测未运行明确列出。",
+        "旧DOC/SUB/UI/模型管理回归、TS、lint、i18n、隔离构建证据。"
+      ],
+      "done_conditions": [
+        "原有真实配置/资料树校验未变，真实服务未重启。",
+        "不以无网络fixture成功声称实际供应商模型质量成功。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-08-<UTC>-<unique>/SL-08-01",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-08/SL-08-01.json",
+        "current": "state/SL-08/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-08.md"
+      }
+    },
+    {
+      "id": "SL-08-02",
+      "stage": "SL-08",
+      "title": "显式迁移、恢复和回退工具",
+      "status": "planned",
+      "depends_on": [
+        "SL-08-01"
+      ],
+      "goal": "旧数据可在副本安全升级，新写入不会被回退误删；只交工具，不动用户真实库。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "deeptutor/subjects/learning/migration.py",
+          "scripts/migrate_subject_learning.py",
+          "tests/subject_learning/test_migration.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_08_02.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-08.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-08.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-08.md",
+          "plans/subject-learning-foundation/state/SL-08/SL-08-02.json",
+          "plans/subject-learning-foundation/state/SL-08/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-08.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/json_store.py",
+        "deeptutor/subjects/workbench_transactions.py",
+        "deeptutor/subjects/material_catalog.py",
+        "deeptutor/subjects/study_index.py",
+        "deeptutor/services/config/model_catalog.py"
+      ],
+      "contracts": [
+        "C01",
+        "C05",
+        "C10",
+        "C14",
+        "C16"
+      ],
+      "implementation_steps": [
+        "提供dry-run/backup/execute/status/rollback命令与显式目标目录。",
+        "按旧投影映射而非重抽取；保留未映射项、源证据、原文件哈希和旧基线。",
+        "拒绝非预期版本、空间不足、并发写入、含后续新写入的破坏性回退。"
+      ],
+      "evidence": [
+        "多个历史合成schema升级、重复执行、中途断电、磁盘错误恢复。",
+        "迁移前后实体/链接计数和内容哈希对账，后写回退必须冲突并给出处理说明。"
+      ],
+      "done_conditions": [
+        "GET与应用启动仍不执行迁移。",
+        "真实用户库迁移在单独review可审查后再安排，不计作本卡已做。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-08-<UTC>-<unique>/SL-08-02",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-08/SL-08-02.json",
+        "current": "state/SL-08/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-08.md"
+      }
+    },
+    {
+      "id": "SL-08-03",
+      "stage": "SL-08",
+      "title": "规模、隔离和可移植性边界测试",
+      "status": "planned",
+      "depends_on": [
+        "SL-08-01"
+      ],
+      "goal": "验证有界资源与作用域，不把个人可运行等同于开源/商业可用。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [
+          "tests/subject_learning/test_scale.py",
+          "tests/subject_learning/test_portability.py"
+        ],
+        "test_files": [
+          "tests/subject_learning/test_sl_08_03.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-08.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-08.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-08.md",
+          "plans/subject-learning-foundation/state/SL-08/SL-08-03.json",
+          "plans/subject-learning-foundation/state/SL-08/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-08.md"
+        ]
+      },
+      "explored_files": [
+        "deeptutor/subjects/kb_scope.py",
+        "scripts/run_tests_isolated.py",
+        "deeptutor/services/config/model_catalog.py"
+      ],
+      "contracts": [
+        "C01",
+        "C06",
+        "C07",
+        "C13",
+        "C14",
+        "C16"
+      ],
+      "implementation_steps": [
+        "用合成1000单元/64库、多用户同名对象测试取消/限流/缓存和扇出。",
+        "记录本机配置/时间/内存，验证硬上限及增量调用数；不宣称生产SLA。",
+        "扫描新增路径、日志、配置导出及最小无rerank安装；许可和样例来源清单。"
+      ],
+      "evidence": [
+        "scope泄漏0、过期事实0、私密路径/密钥泄漏0；超限返回明确错误/降级。",
+        "1000单元改单元的模型调用数等于受影响依赖，不随全库总量线性重跑。"
+      ],
+      "done_conditions": [
+        "无学科/个人路径/供应商硬编码。",
+        "不增加必选云供应商或未声明资源服务。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-08-<UTC>-<unique>/SL-08-03",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-08/SL-08-03.json",
+        "current": "state/SL-08/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-08.md"
+      }
+    },
+    {
+      "id": "SL-08-04",
+      "stage": "SL-08",
+      "title": "最终交接、限制和开源使用说明",
+      "status": "planned",
+      "depends_on": [
+        "SL-08-01",
+        "SL-08-02",
+        "SL-08-03"
+      ],
+      "goal": "交付可复现的验收结论、迁移说明和已知限制，供后续实际试用。",
+      "allowed_changes": {
+        "existing_files": [],
+        "new_files": [],
+        "test_files": [
+          "tests/subject_learning/test_sl_08_04.py"
+        ],
+        "shared_rules": "只改本卡目标涉及的函数/类型及必要导入；不得重格式化整个大文件。测试公共夹具仅限 tests/subject_learning/conftest.py。证据写独立新目录；不得修改历史证据。额外路径先提交原因与最小白名单扩展供协调者审核。",
+        "planning_files": [
+          "plans/subject-learning-foundation/REPORT_SL-08.json",
+          "plans/subject-learning-foundation/HANDOFF_SL-08.md",
+          "plans/subject-learning-foundation/IMPLEMENTATION_SL-08.md",
+          "plans/subject-learning-foundation/FINAL_ACCEPTANCE.md",
+          "plans/subject-learning-foundation/USER_GUIDE.md",
+          "plans/subject-learning-foundation/MIGRATION.md",
+          "plans/subject-learning-foundation/THIRD_PARTY_NOTICES.md",
+          "plans/subject-learning-foundation/state/SL-08/SL-08-04.json",
+          "plans/subject-learning-foundation/state/SL-08/CURRENT.md",
+          "plans/subject-learning-foundation/STAGE_AUDIT_SL-08.md"
+        ]
+      },
+      "explored_files": [
+        "scripts/run_tests_isolated.py",
+        "web/playwright.phase1.config.ts"
+      ],
+      "contracts": [
+        "C15",
+        "C16"
+      ],
+      "implementation_steps": [
+        "填写阶段报告与总验收矩阵，标记实现/测试/真实模型效果/部署四个维度。",
+        "写用户操作说明、配置前提、错误处理、迁移/回退步骤及公开样例来源。",
+        "核对所有卡证据与实际代码，未通过项不得勾完成；不自行发布推送。"
+      ],
+      "evidence": [
+        "FINAL_ACCEPTANCE.md逐卡证据、已知限制和复现实验入口。",
+        "通过标准库计划检查器及新增引用/文档链接检查；无私有样例入包。"
+      ],
+      "done_conditions": [
+        "明确可否开始用户试用，以及哪些真实模型/材料还未验证。",
+        "不宣称完成完整商业化/多租户安全/法律许可审计。"
+      ],
+      "evidence_prefix": ".phase1-evidence/subject-learning-foundation/SL-08-<UTC>-<unique>/SL-08-04",
+      "execution": {
+        "protocol": "EXECUTION.md",
+        "checkpoint": "state/SL-08/SL-08-04.json",
+        "current": "state/SL-08/CURRENT.md",
+        "stage_audit": "STAGE_AUDIT_SL-08.md"
+      }
+    }
+  ],
+  "execution_protocol": {
+    "version": 2,
+    "file": "EXECUTION.md",
+    "updated_on": "2026-11-04",
+    "dispatch_unit": "stage",
+    "work_unit": "card",
+    "compaction": "existing_harness_policy_no_per_card_force",
+    "progress_store": "state/<stage>/<card>.json + CURRENT.md",
+    "stage_review": "actual_diff_contracts_and_evidence"
+  }
+}

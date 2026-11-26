@@ -1,16 +1,17 @@
 "use client";
 
+import { subjectMaterialLabel, knowledgeStatusLabel } from "@/lib/localize-ui";
+import { subjectHref } from "@/lib/subject-ui-navigation";
+
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 
 import { apiFetch } from "@/lib/api";
-import AsrJobPanel from "@/components/subjects/AsrJobPanel";
 import {
   createSubjectAction,
   deleteSubjectAction,
   loadSubjectsView,
-  uploadSubjectMaterialAction,
-  type KnowledgeProjection,
 } from "@/lib/subject-results";
 
 type Subject = {
@@ -39,7 +40,6 @@ export default function SubjectsPage() {
   const [knowledge, setKnowledge] = useState<Record<string, KnowledgeRecord[]>>({});
   const [name, setName] = useState("");
   const [term, setTerm] = useState("");
-  const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const mounted = useRef(true);
@@ -97,7 +97,7 @@ export default function SubjectsPage() {
       setBusy,
       onError: setMsg,
       onSuccess: () => {
-        setMsg("创建成功");
+        setMsg(t("subjectUi.subjectCreated"));
         void loadRef.current(false);
       },
       clearInputs: () => {
@@ -107,32 +107,8 @@ export default function SubjectsPage() {
     });
   }
 
-  async function uploadFiles(subjectId: string, files: FileList | null, type: string) {
-    if (!files || files.length === 0) return;
-    const rows = Array.from(files);
-    const audio = rows.some((file) => /\.(?:mp3|m4a|wav|flac|ogg|oga|opus|aac|amr|wma)$/i.test(file.name));
-    if (audio) {
-      setMsg("课堂录音请使用该科目的“课堂录音”入口；文档与录音不能混在同一批。");
-      return;
-    }
-    await uploadSubjectMaterialAction({
-      request: apiFetch,
-      isCurrent,
-      subjectId,
-      files: Array.from(files),
-      type,
-      setBusy: (value) => setUploading((u) => ({ ...u, [subjectId]: value })),
-      onError: setMsg,
-      onSuccess: setMsg,
-      reloadKnowledge: async () => {
-        const knowledgeMap = await loadRef.current(false);
-        return (knowledgeMap[subjectId] ?? []) as KnowledgeProjection[];
-      },
-    });
-  }
-
   async function deleteSubject(id: string) {
-    if (!confirm(`删除科目 ${id}？将同时删除其全部数据`)) return;
+    if (!window.confirm(t("subjectUi.deleteSubjectConfirm", {name: subjects.find(row => row.id === id)?.name ?? id}))) return;
     await deleteSubjectAction({
       request: apiFetch,
       isCurrent,
@@ -140,103 +116,95 @@ export default function SubjectsPage() {
       setBusy,
       onError: setMsg,
       onSuccess: () => {
-        setMsg("科目已删除。");
+        setMsg(t("subjectUi.subjectDeleted"));
         void loadRef.current(false);
       },
     });
   }
 
   return (
-    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]" data-testid="subjects-list">
       <div className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold">科目（Subjects）</h1>
-      <p className="mt-1 text-sm opacity-70">
-        每科独立管理对话、知识库与错题集；模型配置全局共享。
-      </p>
+      <h1 className="text-2xl font-semibold">{t("subjectUi.subjectsTitle")}</h1>
+      <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t("subjectUi.subjectsIntro")}</p>
 
-      <form onSubmit={createSubject} className="mt-6 flex flex-wrap gap-3 rounded-xl border p-4">
+      <form onSubmit={createSubject} className="mt-6 flex flex-wrap gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
         <input
-          className="rounded-md border bg-transparent px-3 py-1.5 text-sm outline-none"
-          placeholder="科目名称（如：常微分方程）"
+          className="min-w-0 max-w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+          placeholder={t("subjectUi.subjectNamePlaceholder")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="rounded-md border bg-transparent px-3 py-1.5 text-sm outline-none"
-          placeholder="学期（可选，如 2026秋）"
+          className="min-w-0 max-w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+          placeholder={t("subjectUi.subjectTermPlaceholder")}
           value={term}
           onChange={(e) => setTerm(e.target.value)}
         />
         <button
-          className="rounded-md bg-blue-600 px-4 py-1.5 text-sm text-white disabled:opacity-50"
+          className="rounded-md bg-[var(--primary)] px-4 py-1.5 text-sm text-[var(--primary-foreground)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           type="submit"
           disabled={busy}
         >
-          {busy ? "创建中…" : "新建科目"}
+          {busy ? t("subjectUi.creatingSubject") : t("subjectUi.createSubject")}
         </button>
-        {msg && <span className="self-center text-sm text-amber-600">{msg}</span>}
+        {msg && <span className="self-center text-sm text-amber-700 dark:text-amber-300" role="status">{msg}</span>}
       </form>
 
       <div className="mt-6 space-y-4">
         {subjects.map((s) => (
-          <div key={s.id} className="rounded-xl border p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <a href={`/subjects/${s.id}`} className="font-semibold text-blue-600 hover:underline">
+          <div key={s.id} className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <Link href={subjectHref(s.id, { tab: "materials" })} className="font-semibold text-[var(--primary)] hover:underline">
                   {s.name}
-                </a>
-                {s.term && <span className="ml-2 text-sm opacity-60">{s.term}</span>}
-                <span className="ml-2 text-xs opacity-40">id: {s.id}</span>
+                </Link>
+                {s.term && <span className="ml-2 text-sm text-[var(--muted-foreground)]">{s.term}</span>}
+                <span className="ml-2 text-xs text-[var(--muted-foreground)]">{t("Subject ID")}: {s.id}</span>
               </div>
-              <div className="flex gap-2">
-                <input
-                  type="file"
-                  multiple
-                  disabled={busy || uploading[s.id]}
-                  accept=".pdf,.epub,.ppt,.pptx,.png,.jpg,.jpeg,.docx,.md,.txt"
-                  className="hidden"
-                  id={`file-${s.id}`}
-                  onChange={(e) => uploadFiles(s.id, e.target.files, "auto")}
-                />
-                <label
-                  htmlFor={`file-${s.id}`}
-                  className={
-                    uploading[s.id] || busy
-                      ? "cursor-not-allowed rounded-md bg-emerald-600/60 px-3 py-1 text-sm text-white"
-                      : "cursor-pointer rounded-md bg-emerald-600 px-3 py-1 text-sm text-white"
-                  }
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Link
+                  href={subjectHref(s.id, { tab: "materials" })}
+                  className="rounded-md bg-[var(--primary)] px-3 py-1 text-sm text-[var(--primary-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  data-testid="subject-upload-link"
                 >
-                  {uploading[s.id] ? "上传中…" : "上传材料"}
-                </label>
+                  {t("Upload material")}
+                </Link>
+                <Link
+                  href={subjectHref(s.id, { tab: "materials" })}
+                  className="rounded-md border border-[var(--border)] px-3 py-1 text-sm hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  data-testid="subject-detail-link"
+                >
+                  {t("Subject details")}
+                </Link>
                 <button
-                  className="rounded-md bg-red-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+                  className="rounded-md bg-[var(--destructive)] px-3 py-1 text-sm text-[var(--destructive-foreground)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   onClick={() => deleteSubject(s.id)}
-                  disabled={busy || uploading[s.id]}
+                  disabled={busy}
                 >
-                  {busy ? "处理中…" : "删除"}
+                  {busy ? t("Processing…") : t("Delete")}
                 </button>
               </div>
             </div>
-            <AsrJobPanel request={apiFetch} subjectId={s.id} compact label="课堂录音" />
             <div className="mt-3 space-y-1 text-sm">
               {(knowledge[s.id] ?? []).length === 0 && (
-                <div className="opacity-50">暂无知识库，上传文档后自动创建；课堂录音仅转写。</div>
+                <div className="text-[var(--muted-foreground)]">{t("subjectUi.noKnowledgeBases")}</div>
               )}
               {(knowledge[s.id] ?? []).map((kb) => (
-                <div key={kb.kb_name} className="flex items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5">
-                  <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-600">
-                    {kb.type}
+                <div key={kb.kb_name} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--muted)] px-3 py-1.5">
+                  <span className="rounded-full bg-[var(--primary)]/15 px-1.5 py-0.5 text-xs text-[var(--primary)]">
+                    {subjectMaterialLabel(kb.type, t)}
                   </span>
-                  <span className="font-mono text-xs">{kb.kb_name}</span>
-                  <span className="text-xs opacity-60">documents: {kb.documents}</span>
+                  <span className="min-w-0 break-all font-mono text-xs">{kb.kb_name}</span>
+                  <span className="text-xs text-[var(--muted-foreground)]">{t("Documents: {{count}}", { count: kb.documents })}</span>
                   <span
                     className={
                       kb.status?.status === "ready"
-                        ? "text-xs text-emerald-600"
-                        : "text-xs text-amber-600"
+                        ? "text-xs text-emerald-700 dark:text-emerald-300"
+                        : "text-xs text-amber-700 dark:text-amber-300"
                     }
                   >
-                    {kb.status?.status}
+                    {knowledgeStatusLabel(kb.status?.status, t)}
                     {kb.status?.progress?.percent != null
                       ? ` ${kb.status.progress.percent}%`
                       : ""}
@@ -247,8 +215,8 @@ export default function SubjectsPage() {
           </div>
         ))}
         {subjects.length === 0 && (
-          <div className="rounded-xl border border-dashed p-8 text-center text-sm opacity-50">
-            还没有科目——先新建一个吧。
+          <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--card)] p-8 text-center text-sm text-[var(--muted-foreground)]">
+            {t("subjectUi.noSubjects")}
           </div>
         )}
       </div>

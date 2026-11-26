@@ -239,7 +239,7 @@ export const kbNeedsReindex = (kb: KnowledgeBase): boolean =>
   resolveKbStatus(kb) === "needs_reindex";
 
 export const kbIsUploadable = (kb: KnowledgeBase): boolean =>
-  resolveKbStatus(kb) === "ready" && !kbNeedsReindex(kb);
+  ["ready", "needs_reindex"].includes(resolveKbStatus(kb));
 
 export const kbCanReindex = (kb: KnowledgeBase): boolean => {
   const status = resolveKbStatus(kb);

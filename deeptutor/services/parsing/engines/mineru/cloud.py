@@ -1,9 +1,9 @@
 """MinerU cloud (mineru.net) v4 API backend.
 
-Implements the token-required *Precision API* flow for a single local PDF:
+Implements the token-required *Precision API* flow for a single local PDF or PPTX:
 
 1. ``POST /api/v4/file-urls/batch`` → ``{batch_id, file_urls: [signed_url]}``
-2. ``PUT`` the raw PDF bytes to ``signed_url`` (no auth, no Content-Type)
+2. ``PUT`` the raw source bytes to ``signed_url`` (no auth, no Content-Type)
 3. Poll ``GET /api/v4/extract-results/batch/{batch_id}`` until the file's
    ``state`` reaches ``done`` / ``failed``
 4. Download the ``full_zip_url`` archive and extract it into a working dir
@@ -20,6 +20,8 @@ simplest correct choice (no nested event loop).
 from __future__ import annotations
 
 from collections.abc import Callable
+from deeptutor.services.embedding.metering import post_parser_file
+
 import io
 import logging
 from pathlib import Path
@@ -57,9 +59,10 @@ def parse_cloud(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     on_progress: Callable[[str], None] | None = None,
 ) -> Path:
-    """Parse ``pdf_path`` via the MinerU cloud API; return the working dir.
+    """Parse ``pdf_path`` (PDF or PPTX) via the MinerU cloud API; return the working dir.
 
-    The working dir sits under ``output_base`` (named after the PDF stem) and
+    The original file name and bytes are submitted unchanged. The working dir
+    sits under ``output_base`` (named after the source stem) and
     holds the unzipped MinerU artifacts. ``on_progress`` (if given) receives a
     short status line whenever the polled task state / page count changes.
     Raises :class:`MinerUError` on any misconfiguration, API error, timeout,
@@ -72,7 +75,9 @@ def parse_cloud(
         )
     pdf_path = Path(pdf_path)
     if not pdf_path.is_file():
-        raise MinerUError(f"PDF file not found: {pdf_path}")
+        raise MinerUError(f"Source file not found: {pdf_path}")
+    if pdf_path.suffix.lower() not in {".pdf", ".pptx"}:
+        raise MinerUError("MinerU cloud supports .pdf and .pptx files.")
 
     base_url = config.api_base_url.rstrip("/")
     headers = {
@@ -119,7 +124,7 @@ def parse_cloud(
 
 
 def _request_upload(client: httpx.Client, pdf_path: Path, config: MinerUConfig) -> tuple[str, str]:
-    """POST file-urls/batch → ``(batch_id, signed_upload_url)``."""
+    """POST file-urls/batch with the original name → upload coordinates."""
     file_entry: dict[str, object] = {"name": pdf_path.name, "is_ocr": config.is_ocr}
     body: dict[str, object] = {
         "files": [file_entry],
@@ -140,7 +145,7 @@ def _request_upload(client: httpx.Client, pdf_path: Path, config: MinerUConfig) 
 
 
 def _upload_file(pdf_path: Path, upload_url: str) -> None:
-    """PUT the PDF bytes to the signed URL.
+    """PUT the source bytes to the signed URL.
 
     The signed URL carries its own auth; per MinerU's docs we must NOT send an
     ``Authorization`` or ``Content-Type`` header (a stray Content-Type breaks
@@ -151,7 +156,7 @@ def _upload_file(pdf_path: Path, upload_url: str) -> None:
         response = httpx.put(upload_url, content=data, timeout=_UPLOAD_TIMEOUT_SECONDS)
         response.raise_for_status()
     except httpx.HTTPError as exc:
-        raise MinerUError(f"Failed to upload PDF to MinerU: {exc}") from exc
+        raise MinerUError(f"Failed to upload source to MinerU: {exc}") from exc
 
 
 def _poll_for_zip(
@@ -255,7 +260,7 @@ def _match_entry(results: list, file_name: str) -> dict | None:
 
 def _post_json(client: httpx.Client, path: str, body: dict) -> dict:
     try:
-        response = client.post(path, json=body, timeout=_SUBMIT_TIMEOUT_SECONDS)
+        response = post_parser_file(client, path, json=body, timeout=_SUBMIT_TIMEOUT_SECONDS)
         response.raise_for_status()
         payload = response.json()
     except httpx.HTTPStatusError as exc:

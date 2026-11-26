@@ -62,6 +62,7 @@ EXCLUSIONS = [
     "other_subjects_and_users:not_included",
     "previous_export_zips:not_included",
     "private_runs_and_staging:not_included",
+    "unconfirmed_clean_previews_and_llm_responses:not_included",
     "locks_temporaries_and_diagnostics:not_included",
 ]
 
@@ -338,8 +339,209 @@ def _collect(subject_id: str, paths: Any) -> tuple[dict[str, Any], list[_Source]
             "knowledge.json", "wrong_book.json", "exam_points.json", "knowledge_points.json", "profile.json"
         }:
             add(child, f"learning/{child.name}", "learning")
+    catalog_file = subject_dir / "materials_catalog.json"
+    if catalog_file.is_file() and not catalog_file.is_symlink():
+        add(catalog_file, "learning/materials_catalog.json", "learning")
+    elif not catalog_file.exists():
+        # Contract C15: a legacy subject gets a read-only projection *inside
+        # the ZIP*; the workspace is never migrated by an export.
+        from deeptutor.subjects import material_catalog
+
+        projected = material_catalog.project_for_export(subject_id)
+        payload = json.dumps(projected, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        sources.append(
+            _Source(
+                "learning/materials_catalog.json",
+                None,
+                len(payload),
+                hashlib.sha256(payload).hexdigest(),
+                "learning",
+                payload,
+            )
+        )
+    # SUB-MAT1: presentation names, notes and flat item membership are learner
+    # state.  A legacy subject exports its empty read-only projection; export
+    # never migrates the workspace.
+    from deeptutor.subjects import material_presentation
+
+    meta_projection = material_presentation.export_projection(subject_id)
+    meta_payload = json.dumps(meta_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    sources.append(
+        _Source(
+            "learning/subject_materials_meta.json",
+            None,
+            len(meta_payload),
+            hashlib.sha256(meta_payload).hexdigest(),
+            "learning",
+            meta_payload,
+        )
+    )
+    # SUB-TEXT1: current pointers plus only revisions reachable from them.
+    # Crash-orphaned immutable files are never exported as a formal version.
+    from deeptutor.subjects import material_text
+
+    text_projection = material_text.export_projection(subject_id)
+    text_payload = json.dumps(text_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    sources.append(
+        _Source(
+            "learning/material_text_revisions.json",
+            None,
+            len(text_payload),
+            hashlib.sha256(text_payload).hexdigest(),
+            "learning",
+            text_payload,
+        )
+    )
+    # DOC-R2: only the currently adopted immutable parse revisions and their
+    # declared resources. Unadopted candidates, job metadata, parser request
+    # receipts and the parse cache are intentionally absent.
+    from deeptutor.subjects import document_state
+
+    parse_projection = document_state.export_projection(subject_id)
+    parse_payload = json.dumps(
+        parse_projection, ensure_ascii=False, sort_keys=True
+    ).encode("utf-8")
+    sources.append(
+        _Source(
+            "learning/document_parse_revisions.json",
+            None,
+            len(parse_payload),
+            hashlib.sha256(parse_payload).hexdigest(),
+            "learning",
+            parse_payload,
+        )
+    )
+    suffix_for = {
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/webp": ".webp",
+    }
+    for document in parse_projection["revisions"]:
+        revision = str(document["parse_revision"])
+        material = str(document["material_id"])
+        for asset in document["assets"]:
+            asset_id = str(asset["asset_id"])
+            path = document_state.asset_path(
+                subject_id, material, revision, asset_id
+            )
+            size, digest = _sha256(path)
+            if size != int(asset["bytes"]) or digest != str(asset["sha256"]):
+                raise subject_error(ErrorCode.STORAGE_CORRUPT)
+            extension = suffix_for.get(str(asset["mime_type"]), "")
+            add(
+                path,
+                f"learning/document_parse_assets/{material}/{revision}/{asset_id}{extension}",
+                "learning",
+            )
+
+    # SUB-R2: registered raw classroom versions and only the currently imported
+    # cleaned version. Unconfirmed previews, private LLM responses and clean
+    # work caches are never collected.
+    from deeptutor.subjects import lectures
+
+    lecture_projection, lecture_files = lectures.export_projection(subject_id)
+    if lecture_projection.get("revision") not in (None, "", "none"):
+        payload = json.dumps(lecture_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        sources.append(
+            _Source(
+                "learning/lectures.json",
+                None,
+                len(payload),
+                hashlib.sha256(payload).hexdigest(),
+                "learning",
+                payload,
+            )
+        )
+        for source, arcname in lecture_files:
+            add(source, arcname, "learning")
+
+    # DL-01: export only the public grouping/source projection. The internal
+    # command receipts are not a source of teaching content and stay private.
+    from deeptutor.subjects import lessons
+
+    lesson_projection = lessons.export_projection(subject_id)
+
+    # SUB-R3: only the published learning index and the confirmed wrong-book
+    # sidecar. Private staging, model requests/caches and unresolved candidates
+    # in tasks are not collected.
+    from deeptutor.subjects import question_links, study_index
+
+    study_projection = study_index.export_projection(subject_id)
+    if study_projection is not None:
+        payload = json.dumps(study_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        sources.append(
+            _Source(
+                "learning/study_index.json",
+                None,
+                len(payload),
+                hashlib.sha256(payload).hexdigest(),
+                "learning",
+                payload,
+            )
+        )
+    links = question_links.read_links(subject_id)
+    if links.get("links"):
+        public_links = {
+            "schema_version": links["schema_version"],
+            "revision": links["revision"],
+            "links": [
+                question_links._link_view(subject_id, row)  # noqa: SLF001 - same package projection
+                for row in links["links"]
+            ],
+        }
+        payload = json.dumps(public_links, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        sources.append(
+            _Source(
+                "learning/question_links.json",
+                None,
+                len(payload),
+                hashlib.sha256(payload).hexdigest(),
+                "learning",
+                payload,
+            )
+        )
+
     for child, relative in _iter_regular_files(subject_dir / "materials"):
         add(child, f"learning/materials/{relative.as_posix()}", "learning")
+    # Availability in the live subject does not guarantee inclusion in this
+    # package (for example, transient/hidden files are deliberately omitted).
+    included = {source.zip_path for source in sources}
+    for source in lesson_projection["sources"]:
+        present = source.get("audio_archive_path") in included
+        source["audio_included"] = present
+        if not present:
+            source["audio_archive_path"] = None
+    lesson_payload = json.dumps(lesson_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    sources.append(_Source(
+        "learning/lessons.json", None, len(lesson_payload),
+        hashlib.sha256(lesson_payload).hexdigest(), "learning", lesson_payload,
+    ))
+    # DL-03: relation, primary source, alignment and unmatched units are part
+    # of the public subject export even though no fused text exists yet.
+    from deeptutor.subjects import document_pairs
+
+    pair_projection = document_pairs.export_projection(subject_id)
+    pair_payload = json.dumps(pair_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    sources.append(_Source(
+        "learning/document_pairs.json", None, len(pair_payload),
+        hashlib.sha256(pair_payload).hexdigest(), "learning", pair_payload,
+    ))
+    from deeptutor.subjects import document_fusion_publication
+
+    for path, archive_path in document_fusion_publication.export_artifacts(subject_id):
+        add(path, archive_path, "learning")
+    # DL-02 generations and reviews are projected without request receipts or
+    # private paths; only committed immutable body/provenance versions export.
+    from deeptutor.subjects import lesson_signals, lesson_signal_publication
+
+    signal_projection = lesson_signals.export_projection(subject_id)
+    signal_payload = json.dumps(signal_projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    sources.append(_Source(
+        "learning/lesson_signals.json", None, len(signal_payload),
+        hashlib.sha256(signal_payload).hexdigest(), "learning", signal_payload,
+    ))
+    for path, archive_path in lesson_signal_publication.export_artifacts(subject_id):
+        add(path, archive_path, "learning")
     kb_root = subject_dir / "knowledge_bases"
     ready: dict[str, bool] = {}
     for child, relative in _iter_regular_files(kb_root):

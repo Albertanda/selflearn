@@ -6,25 +6,38 @@ import test from "node:test";
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 
-test("both existing subject pages use the shared asynchronous ASR panel", () => {
+test("the classroom workspace owns the ASR panel while the list links to the detail", () => {
   const detail = read("app/(workspace)/subjects/[id]/page.tsx");
   const list = read("app/(workspace)/subjects/page.tsx");
-  assert.match(detail, /AsrJobPanel/);
-  assert.match(list, /AsrJobPanel/);
+  const classroom = read("components/subjects/lectures/LectureWorkspace.tsx");
+  assert.match(detail, /<LessonWorkspace/);
+  assert.match(read("components/subjects/lectures/LessonWorkspace.tsx"), /<LectureWorkspace/);
+  assert.match(classroom, /<AsrJobPanel/);
+  assert.doesNotMatch(list, /AsrJobPanel/);
   assert.doesNotMatch(detail, /uploadAudioAction/);
-  assert.match(list, /课堂录音/);
-  assert.match(list, /文档与录音不能混在同一批/);
+  assert.match(detail, /subject-tab-exam/);
+  assert.match(detail, /LessonWorkspace/);
+  assert.match(list, /Subject details/);
+  assert.match(list, /Upload material/);
 });
 
 test("the panel keeps accepted/progress/failure/completion copy distinct", () => {
   const panel = read("components/subjects/AsrJobPanel.tsx");
   assert.match(panel, /data-asr-job-id/);
   assert.match(panel, /data-asr-status/);
-  assert.match(panel, /取消转写/);
-  assert.match(panel, /继续未完成片段/);
-  assert.match(panel, /使用转写结果/);
+  assert.match(panel, /subjectUi\.asrCancel/);
+  assert.match(panel, /subjectUi\.asrRetry/);
+  assert.match(panel, /subjectUi\.asrUseResult/);
   assert.match(panel, /role="progressbar"/);
   assert.doesNotMatch(panel, /转写完成/);
+  const en = JSON.parse(read("locales/en/app.json"));
+  const zh = JSON.parse(read("locales/zh/app.json"));
+  assert.match(en["subjectUi.asrCancel"], /Cancel/);
+  assert.match(zh["subjectUi.asrCancel"], /取消转写/);
+  assert.match(en["subjectUi.asrRetry"], /Retry/);
+  assert.match(zh["subjectUi.asrRetry"], /继续未完成片段/);
+  assert.match(en["subjectUi.asrUseResult"], /Use transcript/);
+  assert.match(zh["subjectUi.asrUseResult"], /使用转写结果/);
   const client = read("lib/asr-jobs.ts");
   assert.match(client, /已接收/);
   assert.match(client, /不会自动建立索引/);

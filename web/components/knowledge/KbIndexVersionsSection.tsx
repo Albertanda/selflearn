@@ -110,7 +110,7 @@ export default function KbIndexVersionsSection({
                 : t("Re-indexing…")
               : isError
                 ? t("Retry indexing")
-                : t("Re-index")}
+                : t("Start indexing")}
           </button>
         )}
       </div>
@@ -120,7 +120,7 @@ export default function KbIndexVersionsSection({
       {!isError && (needsReindex || mismatch) && (
         <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-300">
           {t(
-            "The active embedding configuration doesn't match any ready index version. Re-index to rebuild against the current embedding model.",
+            "Files or model settings have changed. Click Start indexing to update the index.",
           )}
         </div>
       )}

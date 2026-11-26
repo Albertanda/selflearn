@@ -59,8 +59,14 @@ def _pymupdf4llm_class():
     return PyMuPDF4LLMParser
 
 
+def _deepseek_class():
+    from .deepseek.engine import DeepSeekParser
+    return DeepSeekParser
+
+
 # name -> zero-arg loader returning the engine class.
 _ENGINE_LOADERS: Dict[str, Callable[[], Any]] = {
+    "deepseek": _deepseek_class,
     DOCUMENT_PARSING_ENGINE_TEXT_ONLY: _text_only_class,
     DOCUMENT_PARSING_ENGINE_MINERU: _mineru_class,
     DOCUMENT_PARSING_ENGINE_DOCLING: _docling_class,
@@ -73,6 +79,11 @@ KNOWN_ENGINES = frozenset(_ENGINE_LOADERS)
 
 # Static UI metadata (kept here so list_engines never imports engine deps).
 _ENGINE_META: Dict[str, Dict[str, Any]] = {
+    "deepseek": {
+        "name": "DeepSeek",
+        "description": "Cloud document recognition: native text extraction for image-free Office files, page OCR otherwise. Optional layout mode; formula review is still required.",
+        "needs_local_models": False,
+    },
     DOCUMENT_PARSING_ENGINE_TEXT_ONLY: {
         "name": "Text-only",
         "description": (
@@ -85,7 +96,8 @@ _ENGINE_META: Dict[str, Dict[str, Any]] = {
         "name": "MinerU",
         "description": (
             "Highest-fidelity multimodal parsing (layout, tables, formulas). "
-            "Local CLI downloads models, or use the hosted cloud API. PDF only."
+            "Local CLI downloads models or use the hosted cloud API. "
+            "Cloud accepts PDF/PPTX; the local CLI path is PDF-only."
         ),
         "needs_local_models": True,
     },

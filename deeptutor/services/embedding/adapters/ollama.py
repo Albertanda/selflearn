@@ -6,6 +6,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from deeptutor.services.embedding.metering import post_embedding
+
 from deeptutor.services.llm.openai_http_client import disable_ssl_verify_enabled
 
 from .base import BaseEmbeddingAdapter, EmbeddingRequest, EmbeddingResponse
@@ -63,7 +65,8 @@ class OllamaEmbeddingAdapter(BaseEmbeddingAdapter):
             async with httpx.AsyncClient(
                 timeout=self.request_timeout, verify=not disable_ssl_verify_enabled()
             ) as client:
-                response = await client.post(
+                response = await post_embedding(
+                    client,
                     url,
                     json=payload,
                     headers={str(k): str(v) for k, v in self.extra_headers.items()},

@@ -67,7 +67,7 @@ export default function KbDocumentsSection({
 
   const blockedReason = canUpload
     ? null
-    : needsReindex
+    : needsReindex && !uploadable
       ? t(
           "This knowledge base is in legacy index format and needs reindex before upload.",
         )

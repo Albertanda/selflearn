@@ -273,6 +273,48 @@ def add_entry(
     return entry
 
 
+def add_untracked_entry(
+    subject_id: str,
+    *,
+    question: str,
+    answer: str = "",
+    analysis: str = "",
+    kp: str = "",
+    question_type: str = "written",
+    source: str = "study_question",
+    extra: dict | None = None,
+) -> dict:
+    """Add a genuinely untracked entry (``attempts=[]`` / ``untracked``).
+
+    This is the only SUB-R3 entry point: adding a source question is not an
+    answer event and must never fabricate a miss or an attempt.  Extra,
+    non-secret metadata (for example a user's ungraded note) is stored on the
+    row and does not affect mastery computation.
+    """
+    entry = _new_entry(
+        subject_id,
+        question=question,
+        answer=answer,
+        analysis=analysis,
+        kp=kp,
+        question_type=question_type,
+        source=source,
+    )
+    if extra:
+        for key, value in extra.items():
+            if key in entry or key.startswith("_"):
+                continue
+            if isinstance(value, (str, int, float, bool)) or value is None:
+                entry[str(key)[:64]] = value
+    d = store.subject_dir(subject_id)
+    with store.subject_transaction(subject_id, directory=d) as tx:
+        path = tx.path(WRONG_BOOK_NAME)
+        entries = _validate(tx.read_list(path), path)
+        entries.append(entry)
+        tx.write_list(path, entries)
+    return _project(entry)
+
+
 def _append_attempt(entry: dict, *, correct: bool, session_id: str, now: int) -> None:
     """Append one attempt and refresh mastery/status/updated_at in place."""
     entry.setdefault("attempts", []).append(

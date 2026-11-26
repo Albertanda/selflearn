@@ -29,6 +29,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 import time
+from typing import Callable
 import uuid
 
 from deeptutor.subjects import json_store, store
@@ -60,6 +61,44 @@ def _path(subject_id: str) -> Path:
 
 #: Optional text fields a stored point may carry.
 _OPTIONAL_TEXT = ("evidence", "kp", "term", "source", "anchor", "level")
+SOURCE_STATUSES = ("legacy_unlocated", "verified", "stale", "source_deleted", "unverified")
+_SOURCE_REF_FIELDS = {
+    "lecture_id",
+    "raw_revision",
+    "clean_revision",
+    "block_id",
+    "quote",
+    "char_range",
+    "time_range",
+    "speaker_verified",
+    "material_id",
+    "material_revision",
+}
+
+
+def _validate_source_refs(value: object, *, maximum: int = 100) -> list[dict]:
+    if not isinstance(value, list) or len(value) > maximum:
+        raise json_store.invalid_input("source_refs 必须是有界数组")
+    out: list[dict] = []
+    for index, row in enumerate(value):
+        if not isinstance(row, dict) or not set(row) <= _SOURCE_REF_FIELDS:
+            raise json_store.invalid_input(f"source_refs[{index}] 字段非法")
+        block_id = row.get("block_id")
+        quote = row.get("quote")
+        if not isinstance(block_id, str) or not block_id or len(block_id) > 256:
+            raise json_store.invalid_input("source_refs block_id 非法")
+        if not isinstance(quote, str) or not quote or len(quote) > 4000:
+            raise json_store.invalid_input("source_refs quote 非法")
+        if "speaker_verified" in row and row["speaker_verified"] is not False:
+            raise json_store.invalid_input("source_refs 不能声称已验证说话人")
+        for key in ("lecture_id", "raw_revision", "clean_revision", "material_id", "material_revision"):
+            if key in row and (not isinstance(row[key], str) or not row[key] or len(row[key]) > 256):
+                raise json_store.invalid_input(f"source_refs {key} 非法")
+        for key in ("char_range", "time_range"):
+            if key in row and row[key] is not None and not isinstance(row[key], dict):
+                raise json_store.invalid_input(f"source_refs {key} 非法")
+        out.append(dict(row))
+    return out
 
 #: Levels a **stored** point may carry: C06 detection levels plus the historical
 #: manual ``inferred`` row. A present value outside this tuple is corruption.
@@ -105,6 +144,17 @@ def _validate(points: list[dict], source: Path, subject_id: str) -> list[dict]:
             raise json_store.corrupt_error(
                 source.name, "level 不在 explicit/emphasis/inferred 内", index=index
             )
+        if "source_refs" in point:
+            try:
+                _validate_source_refs(point["source_refs"], maximum=100_000 if point.get("evidence_schema_version") == 1 and point.get("signal_kind") else 100)
+            except json_store.InvalidInputError as exc:
+                raise json_store.corrupt_error(source.name, "source_refs 非法", index=index) from exc
+        if "source_status" in point and point["source_status"] not in SOURCE_STATUSES:
+            raise json_store.corrupt_error(source.name, "source_status 非法", index=index)
+        if "signal_kind" in point:
+            from deeptutor.subjects.exam_detection import SIGNAL_KINDS
+            if point["signal_kind"] not in SIGNAL_KINDS:
+                raise json_store.corrupt_error(source.name, "课堂重点类别非法", index=index)
         confirmed = point.get("confirmed")
         if "confirmed" in point and not isinstance(confirmed, bool):
             raise json_store.corrupt_error(source.name, "confirmed 不是布尔值", index=index)
@@ -170,6 +220,16 @@ def _build_point(subject_id: str, raw: dict, *, confirmed: bool) -> dict:
     for key, default in _TEXT_FIELDS:
         point[key] = _text(raw, key, default)
     point["content"] = content
+    point["source_refs"] = _validate_source_refs(raw.get("source_refs", []))
+    source_status = raw.get("source_status", "legacy_unlocated")
+    if source_status not in SOURCE_STATUSES:
+        raise json_store.invalid_input("source_status 非法")
+    point["source_status"] = source_status
+    if raw.get("lecture_id") is not None:
+        value = raw.get("lecture_id")
+        if not isinstance(value, str) or not value or len(value) > 256:
+            raise json_store.invalid_input("lecture_id 非法")
+        point["lecture_id"] = value
     point["confirmed"] = confirmed
     point["created_at"] = now
     return point
@@ -264,6 +324,8 @@ def _stored_view(record: dict, subject_id: str) -> dict:
         ("source", "manual"),
         ("anchor", ""),
         ("confirmed", False),
+        ("source_refs", []),
+        ("source_status", "legacy_unlocated"),
     ):
         view.setdefault(key, default)
     return view
@@ -316,7 +378,7 @@ def _detected_candidate(raw: object, *, term: str, source: str) -> dict:
     if not isinstance(kp, str):
         raise json_store.invalid_input("kp 必须是字符串")
 
-    return {
+    candidate = {
         "content": content,
         "level": level,
         "evidence": evidence,
@@ -324,7 +386,17 @@ def _detected_candidate(raw: object, *, term: str, source: str) -> dict:
         "term": term,
         "source": _text(raw, "source", source) or source,
         "anchor": _text(raw, "anchor", ""),
+        "source_refs": _validate_source_refs(raw.get("source_refs", [])),
+        "source_status": raw.get("source_status", "legacy_unlocated"),
     }
+    if candidate["source_status"] not in SOURCE_STATUSES:
+        raise json_store.invalid_input("source_status 非法")
+    if "lecture_id" in raw:
+        value = raw["lecture_id"]
+        if not isinstance(value, str) or not value or len(value) > 256:
+            raise json_store.invalid_input("lecture_id 非法")
+        candidate["lecture_id"] = value
+    return candidate
 
 
 def _resolve_term(subject_id: str, term: str) -> str:
@@ -348,6 +420,7 @@ def upsert_detected(
     term: str = "",
     source: str = "lecture_detection",
     auto_confirm: bool = False,
+    validate_source: Callable[[], None] | None = None,
 ) -> list[dict]:
     """Save one detection round as a deduplicated batch (C06).
 
@@ -418,6 +491,8 @@ def upsert_detected(
 
     d = store.subject_dir(subject_id)
     with store.subject_transaction(subject_id, directory=d) as tx:
+        if validate_source is not None:
+            validate_source()
         path = tx.path(EXAM_POINTS_NAME)
         points_stored = _validate(tx.read_list(path), path, subject_id)
 
@@ -456,6 +531,9 @@ def upsert_detected(
                     "term": candidate["term"],
                     "source": candidate["source"],
                     "anchor": candidate["anchor"],
+                    "source_refs": candidate.get("source_refs") or [],
+                    "source_status": candidate.get("source_status") or "legacy_unlocated",
+                    **({"lecture_id": candidate["lecture_id"]} if candidate.get("lecture_id") else {}),
                 },
                 confirmed=candidate["confirmed"],
             )
@@ -476,6 +554,35 @@ def list_points(
     subject_id: str, *, term: str | None = None, confirmed: bool | None = None
 ) -> list[dict]:
     points = load(subject_id)
+    projected = []
+    cache = {}
+    for point in points:
+        view = dict(point)
+        if point.get("lecture_id"):
+            from deeptutor.subjects import lectures
+            try:
+                view["source_display"] = lectures.source_display(subject_id, point["lecture_id"])
+            except Exception:
+                view["source_display"] = None
+        if point.get("signal_kind") and point.get("lecture_id"):
+            from deeptutor.subjects import lecture_projection, lectures
+            try:
+                row = lectures.get_lecture_detail(subject_id, point["lecture_id"])["lecture"]
+                refs = point.get("source_refs") or []
+                valid = [ref for ref in refs if lecture_projection.ref_is_current(subject_id, ref, cache=cache)]
+                view["source_status"] = "verified" if valid else "stale"
+                versions_changed = any(ref.get("raw_revision") != row["raw_revision"] or (ref.get("clean_revision") or "") != (row.get("clean_revision") or "") for ref in refs)
+                if valid and len(valid) < len(refs):
+                    view.update(source_mapping="partial_evidence", historical_source_refs=refs,
+                                source_refs=valid, evidence="\n".join(r["quote"] for r in valid))
+                elif valid and versions_changed:
+                    view["source_mapping"] = "unchanged_block"
+                elif not valid:
+                    view["source_mapping"] = "stale"
+            except Exception:
+                view["source_status"] = "source_deleted"
+        projected.append(view)
+    points = projected
     if term:
         points = [p for p in points if p.get("term", "") == term]
     if confirmed is not None:
@@ -515,7 +622,7 @@ def delete(subject_id: str, point_id: str) -> bool:
 
 def term_summary(subject_id: str, term: str = "", limit: int = 8) -> str:
     """Lightweight injection block: confirmed exam points for the term."""
-    points = [p for p in load(subject_id) if p.get("confirmed")]
+    points = [p for p in list_points(subject_id) if p.get("confirmed") and (not p.get("signal_kind") or p.get("source_status") == "verified")]
     if term:
         points = [p for p in points if p.get("term", "") == term]
     if not points:

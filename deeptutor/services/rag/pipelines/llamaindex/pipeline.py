@@ -339,12 +339,14 @@ class LlamaIndexPipeline:
         *,
         signature_provider: SignatureProvider | None = None,
         document_loader: LlamaIndexDocumentLoader | None = None,
+        configure_settings: bool = True,
     ):
         self.logger = logging.getLogger(__name__)
         self.kb_base_dir = kb_base_dir or DEFAULT_KB_BASE_DIR
         self._signature_provider = signature_provider or signature_from_embedding_config
         self.document_loader = document_loader or LlamaIndexDocumentLoader(self.logger)
-        self._configure_settings()
+        if configure_settings:
+            self._configure_settings()
 
     def _configure_settings(self) -> None:
         configure_llamaindex_settings(self.logger)
@@ -432,8 +434,20 @@ class LlamaIndexPipeline:
         index_rollback = kwargs.get("index_rollback_callback")
 
         try:
-            await self._verify_embedding_connectivity()
-            documents = await self.document_loader.load(file_paths)
+            from deeptutor.services.embedding.client import current_index_embedding_cache_path
+
+            # When the subject worker has enabled the scoped chunk cache, the
+            # real embedding call for any changed chunk is the connectivity
+            # check. An unchanged/cached rebuild must not spend a probe call.
+            if current_index_embedding_cache_path() is None:
+                await self._verify_embedding_connectivity()
+            effective_texts = kwargs.get("effective_texts")
+            if effective_texts is None:
+                documents = await self.document_loader.load(file_paths)
+            else:
+                documents = await self.document_loader.load(
+                    file_paths, effective_texts=effective_texts
+                )
             # This run's image coverage travels with the load result. Project it
             # before the zero-node decision so a rejected initialization still
             # reports *why* the images are missing.
@@ -538,6 +552,8 @@ class LlamaIndexPipeline:
                 lambda: storage.retrieve_nodes(storage_dir, query, top_k=top_k),
             )
 
+            from deeptutor.subjects import index_publications
+            nodes = index_publications.filter_nodes(kb_dir, nodes)
             result = self._nodes_to_result(query, nodes)
             if embedding_mismatch_warning:
                 result["warning"] = embedding_mismatch_warning
@@ -552,6 +568,189 @@ class LlamaIndexPipeline:
                 self.logger.error(f"Search failed: {exc}")
                 self.logger.error(traceback.format_exc())
             return result
+
+    async def raw_candidates(
+        self,
+        query: str,
+        kb_name: str,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Return raw vector/BM25 nodes for one library, with no synthesis.
+
+        The old ``search`` entry point returns one fused answer/content string.
+        Subject-wide retrieval must not ask every library's LLM to answer first,
+        so this read-only path exposes the nodes and their *separate* ranks.
+        It never initializes, repairs or rebuilds an index.
+        """
+        started = time.monotonic()
+        deadline = kwargs.get("deadline_monotonic")
+        deadline = min(float(deadline), started + 8.0) if deadline is not None else started + 8.0
+        kwargs.pop("mode", None)
+        top_k = max(1, min(60, int(kwargs.get("top_k") or 15)))
+        kb_dir = resolve_kb_dir(self.kb_base_dir, kb_name)
+        from deeptutor.multi_user.paths import get_current_path_service
+        from deeptutor.services.rag.embedding_signature import (
+            resolve_unique_index_config,
+            signature_from_config,
+        )
+
+        try:
+            catalog_path = get_current_path_service().get_settings_file("model_catalog")
+            if catalog_path.is_symlink() or catalog_path.parent.is_symlink():
+                raise ValueError("catalog symlink")
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            if not isinstance(catalog, dict):
+                catalog = {}
+        except (OSError, ValueError):
+            catalog = {}
+        storage_dir, embedding_config, identity_reason = resolve_unique_index_config(kb_dir, catalog)
+        signature_id = signature_from_config(embedding_config).hash() if embedding_config else "unavailable"
+        if storage_dir is None or not (storage_dir / "docstore.json").exists():
+            return {
+                "status": "unavailable",
+                "provider": "llamaindex",
+                "signature": signature_id,
+                "generation": "unavailable",
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": [identity_reason or "no_matching_index"],
+                "candidates": [],
+            }
+
+        query_embedding = None
+        if time.monotonic() >= deadline:
+            return {"status": "unavailable", "provider": "llamaindex", "signature": signature_id,
+                    "generation": "unavailable", "vector_available": False, "bm25_available": False,
+                    "degraded_reasons": ["retrieval_timeout"], "candidates": []}
+        if embedding_config is not None:
+            try:
+                from deeptutor.services.embedding.client import EmbeddingClient
+                from deeptutor.services.embedding.validation import validate_embedding_batch
+                client = EmbeddingClient(embedding_config)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("retrieval deadline expired")
+                vectors = await client.embed([query], input_type="search_query")
+                query_embedding = validate_embedding_batch(vectors, expected_count=1)[0]
+                if len(query_embedding) != embedding_config.dim:
+                    raise ValueError("query embedding dimension mismatch")
+            except TimeoutError:
+                return {"status": "unavailable", "provider": "llamaindex", "signature": signature_id,
+                        "generation": "unavailable", "vector_available": False, "bm25_available": False,
+                        "degraded_reasons": ["retrieval_timeout"], "candidates": []}
+            except Exception:
+                identity_reason = "vector_unavailable"
+        generation = "unavailable"
+        try:
+            from deeptutor.subjects import material_manifest
+
+            index_state = material_manifest.load_index_state(
+                kb_dir,
+                subject_id=str(kb_dir.parent.parent.name),
+                kb_name=kb_name,
+            )
+            if isinstance(index_state, dict):
+                generation = str(
+                    index_state.get("fingerprint")
+                    or index_state.get("text_set_digest")
+                    or signature_id
+                )
+        except Exception:
+            # A missing proof is a degradation, not permission to imply current.
+            generation = "unavailable"
+
+        try:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("retrieval deadline expired")
+            loop = asyncio.get_running_loop()
+            context = contextvars.copy_context()
+            ranked = await loop.run_in_executor(
+                None,
+                context.run,
+                lambda: storage.retrieve_ranked_nodes(storage_dir, query, top_k=top_k, vector_enabled=query_embedding is not None, query_embedding=query_embedding),
+            )
+        except Exception as exc:
+            self.logger.warning("Raw candidate retrieval failed for '%s': %s", kb_name, exc)
+            return {
+                "status": "unavailable",
+                "provider": "llamaindex",
+                "signature": signature_id,
+                "generation": generation,
+                "vector_available": False,
+                "bm25_available": False,
+                "degraded_reasons": ["retrieval_failed"],
+                "candidates": [],
+            }
+
+        candidates: list[dict[str, Any]] = []
+        for path in ("vector", "bm25"):
+            from deeptutor.subjects import index_publications
+            for rank, node in enumerate(index_publications.filter_nodes(kb_dir, ranked.get(path) or []), start=1):
+                row = self._raw_candidate(node, path=path, rank=rank, generation=generation)
+                if row is not None:
+                    candidates.append(row)
+        seen: set[tuple[str, str, str]] = set()
+        unique: list[dict[str, Any]] = []
+        for row in candidates:
+            key = (row["path"], row["chunk_id"], row["source_revision"])
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        reasons = ([identity_reason] if identity_reason else []) + list(ranked.get("degraded_reasons") or [])
+        if not unique:
+            reasons.append("no_candidates")
+        return {
+            "status": "ok" if unique else "empty",
+            "provider": "llamaindex",
+            "signature": signature_id,
+            "generation": generation,
+            "vector_available": bool(ranked.get("vector_available")),
+            "bm25_available": bool(ranked.get("bm25_available")),
+            "degraded_reasons": reasons[:8],
+            "candidates": unique[: top_k * 2],
+        }
+
+    @staticmethod
+    def _raw_candidate(node: Any, *, path: str, rank: int, generation: str) -> dict[str, Any] | None:
+        inner = getattr(node, "node", None)
+        text = getattr(inner, "text", None)
+        if not isinstance(text, str) or not text.strip():
+            return None
+        meta = getattr(inner, "metadata", None)
+        meta = dict(meta) if isinstance(meta, dict) else {}
+        material_id = str(meta.get("material_id") or "")
+        block_id = str(meta.get("block_id") or "")
+        material_revision = str(meta.get("material_revision") or "")
+        text_revision = str(meta.get("text_revision") or "")
+        if not all((material_id, material_revision, text_revision, str(meta.get("effective_text_signature") or ""))):
+            # A candidate without a complete current attribution cannot become
+            # a citation later. Refuse it here instead of inventing a version.
+            return None
+        source_revision = str(
+            meta.get("source_revision")
+            or "@".join((material_revision, text_revision, block_id or str(meta.get("effective_text_signature") or "")))
+        )
+        score = getattr(node, "score", None)
+        return {
+            "path": path,
+            "rank": int(rank),
+            "path_score": float(score) if isinstance(score, (int, float)) else None,
+            "chunk_id": str(getattr(inner, "node_id", "") or f"{path}-{rank}"),
+            "text": text,
+            "excerpt": text if meta.get("semantic_pending") is True else text[:500],
+            "title": str(meta.get("file_name") or meta.get("title") or ""),
+            "material_id": material_id,
+            "block_id": block_id,
+            "material_revision": material_revision,
+            "text_revision": text_revision,
+            "effective_text_signature": str(meta.get("effective_text_signature") or ""),
+            "artifact_sha256": str(meta.get("artifact_sha256") or ""),
+            "source_revision": source_revision,
+            "generation": generation,
+            "page": meta.get("page_label", meta.get("page")),
+            "slide": meta.get("slide"),
+            "chunk_index": meta.get("chunk_index"),
+        }
 
     def _embedding_mismatch_warning(self, kb_name: str) -> str:
         try:
@@ -587,6 +786,20 @@ class LlamaIndexPipeline:
                     "page": meta.get("page_label", meta.get("page", "")),
                     "chunk_id": node.node.node_id or str(i),
                     "score": round(node.score, 4) if node.score is not None else "",
+                    **({
+                        key: meta[key]
+                        for key in (
+                            "material_id",
+                            "material_revision",
+                            "artifact_sha256",
+                            "block_id",
+                            "char_range",
+                            "text_revision",
+                            "effective_text_signature",
+                            "text_origin",
+                        )
+                        if meta.get(key) not in (None, "")
+                    }),
                 }
             )
 

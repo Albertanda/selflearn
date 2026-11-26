@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import MarkdownRenderer from "@/components/common/MarkdownRenderer";
@@ -25,7 +27,7 @@ export default function MarkdownPreview({ url }: { url: string }) {
   if (state.kind === "error") {
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-[var(--muted-foreground)]">
-        {state.message}
+        {localizeUiText(state.message, t)}
       </div>
     );
   }

@@ -1,0 +1,42 @@
+{
+  "version": "dq04-benchmark-v2",
+  "cases_sha256": "1f01b3e9fcc1d260580895973c08dcce8c848e7041b82030ec165694d2f3e24f",
+  "labels_sha256": "cd4c8ead8a73c7685bddc46bd383645e0ea4ba4fef2f90906e5fe29ceaf2a3a7",
+  "sources": {
+    "dev_normal.png": "7ae01402e99eb541fc057be2a321ce8261510f63ff238fc48bc819c80597535f",
+    "dev_short_legal.png": "329d5e7c4de02e8e283419ba81dbd17c6d9c03ef9ab31f924359bdeb6b674107",
+    "dev_math_subscript.png": "4c66d9922996bf5aa63ebcf43d4ea526797545673255472fa10e421506fd4f8c",
+    "dev_condition.png": "0b26d3998e8dadd097cf0d52f26168856c1888362cf5ec86b67577e9ee044e31",
+    "dev_chem_unit.png": "8e63bca1c30fde244425342ca78fe0925abf4ed673ca81752c861568b2c155d5",
+    "dev_table.png": "9208ac2e725a82db7e7ed6bfccbefc60b3360cbf14adb82533b0f886dfa435a6",
+    "dev_code.png": "26dca92c44e3b137e63ea0cc3138c904617266a00d41ee59cc02d55266f65a9a",
+    "holdout_normal.png": "f2f66c3280241988dccde11bc57394ee22938385a69c1e874fca1b02acd9447a",
+    "holdout_short_legal.png": "e913bcb813ec092d4cb860c1dd115013b069ffc9d3a087b4cc747a645a01bafb",
+    "holdout_math_condition.png": "d48cde69b23fcb5226746ea4e37703e58885a693563405a0ecaf7c63bf0757e9",
+    "holdout_fragment.png": "0daee50c58bed1ecdf138bd770d2d870a3b8dc5d0c2229aefaf2a5801bccd0d1",
+    "holdout_wrong_symbol.png": "b8296d034ece90bb10cf12ededd0d915446980477a1df415841baa84614d2fd5",
+    "holdout_scanned.png": "6693074e26605a92cde11b004e4d23732767c19cfe0258990fb52744609adb0a",
+    "holdout_source_error.png": "ba723b7f6eb6ea886cd9229427de44f743180ba187265f4b8582b87900c522dc"
+  },
+  "split": {
+    "development": [
+      "dev_normal",
+      "dev_short_legal",
+      "dev_math_subscript",
+      "dev_condition",
+      "dev_chem_unit",
+      "dev_table",
+      "dev_code"
+    ],
+    "holdout": [
+      "holdout_normal",
+      "holdout_short_legal",
+      "holdout_math_condition",
+      "holdout_fragment",
+      "holdout_wrong_symbol",
+      "holdout_scanned",
+      "holdout_source_error"
+    ]
+  },
+  "provenance": "Original v1 split and outcomes retained. This known synthetic holdout is not a fresh blind or human annotated corpus."
+}

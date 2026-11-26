@@ -603,3 +603,123 @@ class TestExtractDocumentsFromRecords:
         assert updated[0]["extracted_chars"] <= 10 + len(
             "... (truncated, 40 chars total; turn quota hit)"
         )
+
+
+_MATH_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+
+
+def _math_pptx_bytes(*, include_matrix: bool = True) -> bytes:
+    """Synthetic deck with a paragraph, OMML fraction/sup/radical/matrix."""
+    from lxml import etree
+
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(3))
+    paragraph = box.text_frame.paragraphs[0]
+    paragraph.text = "题目："
+    math = etree.fromstring(
+        (
+            f'<m:oMathPara xmlns:m="{_MATH_NS}"><m:oMath>'
+            "<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>"
+            "<m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>"
+            "<m:r><m:t>+</m:t></m:r>"
+            "<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>"
+            "<m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>"
+            "<m:rad><m:e><m:r><m:t>y</m:t></m:r></m:e></m:rad>"
+            + (
+                "<m:m><m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e>"
+                "<m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr>"
+                "<m:mr><m:e><m:r><m:t>c</m:t></m:r></m:e>"
+                "<m:e><m:r><m:t>d</m:t></m:r></m:e></m:mr></m:m>"
+                if include_matrix else ""
+            )
+            + "</m:oMath></m:oMathPara>"
+        ).encode()
+    )
+    paragraph._p.append(math)
+    # A second, genuinely empty slide must keep its physical index.
+    prs.slides.add_slide(prs.slide_layouts[6])
+    buf = io.BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
+def test_pptx_office_math_keeps_fraction_sup_radical_and_matrix() -> None:
+    text = extract_text_from_bytes("math.pptx", _math_pptx_bytes())
+    assert "题目：" in text
+    assert "\\frac{a}{b}" in text
+    assert "{x}^{2}" in text
+    assert "\\sqrt{y}" in text
+    assert "\\begin{matrix}a & b \\\\ c & d\\end{matrix}" in text
+    assert "ab" not in text.replace("a & b", "").replace("c & d", "")
+
+
+def test_pptx_office_math_survives_forced_ooxml_fallback(monkeypatch) -> None:
+    monkeypatch.setattr(document_extractor_module, "PptxPresentation", None)
+    monkeypatch.setattr(
+        document_extractor_module,
+        "extract_pptx_rich",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("force fallback")),
+    )
+    text = extract_text_from_bytes("math.pptx", _math_pptx_bytes())
+    assert "\\frac{a}{b}" in text
+    assert "{x}^{2}" in text
+    assert "\\sqrt{y}" in text
+    assert "\\begin{matrix}a & b \\\\ c & d\\end{matrix}" in text
+
+
+def test_pptx_text_only_ir_has_real_slide_indexes_and_math_status(tmp_path) -> None:
+    from deeptutor.services.parsing.cache import load_ir
+    from deeptutor.services.parsing.engines.text_only.engine import TextOnlyParser
+
+    source = tmp_path / "math.pptx"
+    source.write_bytes(_math_pptx_bytes(include_matrix=False))
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    TextOnlyParser().parse(source, workdir, config={})
+
+    markdown, blocks, _assets = load_ir(workdir)
+    assert "\\frac{a}{b}" in markdown
+    assert blocks is not None
+    content = [row for row in blocks if row.get("type") == "text"]
+    assert content and all(row.get("slide_idx") == 0 for row in content)
+    assert any(row.get("formula_status") is None for row in content)
+    # The empty second slide remains a positioned IR record.
+    assert any(row.get("type") == "empty_slide" and row.get("slide_idx") == 1 for row in blocks)
+
+
+def test_unrecognized_omml_is_marked_incomplete_not_flattened() -> None:
+    from lxml import etree
+
+    from deeptutor.services.parsing.office_math import render_omml
+
+    node = etree.fromstring(
+        f'<m:oMath xmlns:m="{_MATH_NS}"><m:unknown><m:r><m:t>SECRET</m:t></m:r></m:unknown></m:oMath>'.encode()
+    )
+    rendered = render_omml(node)
+    assert "SECRET" in rendered.text
+    assert rendered.complete is False
+    assert "未完整解析" in rendered.text
+
+
+def test_pdf_text_only_ir_keeps_real_page_indexes_and_strips_headers(tmp_path) -> None:
+    import pymupdf
+
+    from deeptutor.services.parsing.cache import load_ir
+    from deeptutor.services.parsing.engines.text_only.engine import TextOnlyParser
+
+    doc = pymupdf.open()
+    first = doc.new_page()
+    first.insert_text((72, 72), "knowledge point")
+    second = doc.new_page()
+    second.insert_text((72, 72), "Example 1 PROBLEM")
+    source = tmp_path / "book.pdf"
+    source.write_bytes(doc.tobytes())
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    TextOnlyParser().parse(source, workdir, config={})
+    _markdown, blocks, _assets = load_ir(workdir)
+    assert blocks is not None
+    assert [row.get("page_idx") for row in blocks] == [0, 1]
+    assert blocks[1]["text"] == "Example 1 PROBLEM"
+    assert "--- Page" not in blocks[1]["text"]

@@ -50,12 +50,22 @@ def _active_embedding() -> tuple[str | None, int]:
 
 def _llamaindex_preflight() -> dict:
     emb_model, emb_dim = _active_embedding()
+    # SUB-R1: a configured LlamaIndex embedding profile may legitimately omit
+    # its dimension.  The model is present; the dimension is discovered from
+    # the first validated vector batch.  Do not turn the missing catalog hint
+    # into "no model configured" for this engine only.
     checks = [
         _check(
             "embedding",
             "Active embedding model",
-            bool(emb_model) and emb_dim > 0,
-            f"{emb_model} · {emb_dim}d" if emb_model else "Configure one in the model catalog.",
+            bool(emb_model),
+            (
+                f"{emb_model} · {emb_dim}d"
+                if emb_model and emb_dim > 0
+                else f"{emb_model} · 维数待探测（首次向量校验后使用实际维数）"
+                if emb_model
+                else "Configure one in the model catalog."
+            ),
         )
     ]
     try:

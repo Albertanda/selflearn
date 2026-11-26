@@ -1,12 +1,17 @@
 "use client";
 
 import { useId, useState } from "react";
+import { FileAudio, RotateCcw, Square, Upload } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { useSubjectAsrJobs } from "@/hooks/useSubjectAsrJobs";
 import {
+  ASR_JOB_ACCEPTED,
+  ASR_JOB_POLL_WARNING,
+  ASR_JOB_RECOVERED,
   isActiveJob,
-  jobStatusCopy,
   progressPercent,
+  type AsrJobView,
   type AsrResult,
 } from "@/lib/asr-jobs";
 import type { SubjectRequest } from "@/lib/subject-results";
@@ -26,15 +31,44 @@ type Props = {
   title?: string;
 };
 
+function jobStatusText(job: AsrJobView, t: (key: string, values?: Record<string, unknown>) => string): string {
+  if (job.status === "completed") return t("subjectUi.asrCompleted", {count: job.files.length});
+  if (job.status === "failed") return job.error?.message ?? t("subjectUi.asrFailed");
+  if (job.status === "cancelled") return t("subjectUi.asrCancelled");
+  if (job.status === "interrupted") return t("subjectUi.asrInterrupted");
+  if (job.status === "cancelling") return t("subjectUi.asrCancelling");
+  if (job.phase === "segmenting") return t("subjectUi.asrSegmenting");
+  if (job.phase === "merging") return t("subjectUi.asrMerging");
+  if (job.phase === "publishing") return t("subjectUi.asrPublishing");
+  if (job.progress.chunks_total > 0) {
+    return t("subjectUi.asrProgress", {
+      done: job.progress.chunks_completed,
+      total: job.progress.chunks_total,
+      percent: progressPercent(job),
+    });
+  }
+  return t("subjectUi.asrRunning");
+}
+
+function noticeText(notice: string, t: (key: string) => string): string {
+  if (notice === ASR_JOB_ACCEPTED) return t("subjectUi.asrAccepted");
+  if (notice === ASR_JOB_RECOVERED) return t("subjectUi.asrRecovered");
+  // The hook also copies the raw terminal status here. The panel already
+  // renders that status through the current locale, so do not duplicate the
+  // untranslated helper string.
+  return "";
+}
+
 export default function AsrJobPanel({
   request,
   subjectId,
   isCurrent,
   onCompleted,
   compact = false,
-  label = "上传录音（mp3/m4a/wav）",
-  title = "课堂录音转写",
+  label,
+  title,
 }: Props) {
+  const {t} = useTranslation();
   const inputId = useId();
   const [localError, setLocalError] = useState("");
   const { job, uploading, busy, resultLoading, error, notice, pollWarning, resultConsumed, start, cancel, retry, loadResult } =
@@ -45,14 +79,14 @@ export default function AsrJobPanel({
     if (!files || files.length === 0) return;
     const rows = Array.from(files);
     if (rows.length > 16) {
-      setLocalError("一次最多上传 16 个录音文件。");
+      setLocalError(t("subjectUi.asrTooMany"));
       return;
     }
     for (const file of rows) {
       const dot = file.name.lastIndexOf(".");
       const extension = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
       if (!AUDIO_EXTENSIONS.has(extension)) {
-        setLocalError("仅支持 mp3、m4a、wav、flac、ogg、opus、aac、amr、wma 录音。");
+        setLocalError(t("subjectUi.asrUnsupported"));
         return;
       }
     }
@@ -60,57 +94,60 @@ export default function AsrJobPanel({
   }
 
   const active = job ? isActiveJob(job) : false;
-  const shownError = localError || error;
   const percent = job ? progressPercent(job) : 0;
-  const status = job ? jobStatusCopy(job) : "";
+  const status = job ? jobStatusText(job, t) : "";
+  const shownError = localError || error;
+  const shownNotice = notice ? noticeText(notice, t) : "";
+  const shownPollWarning = pollWarning === ASR_JOB_POLL_WARNING ? t("subjectUi.asrPollWarning") : pollWarning;
 
   return (
-    <div className={compact ? "mt-2 rounded-lg border p-3" : "mt-2 rounded-lg border p-3"}>
+    <div className={`rounded-lg border border-[var(--border)] bg-[var(--background)]/40 p-3 ${compact ? "mt-2" : ""}`} data-testid="asr-job-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{title}</span>
+        <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+          <FileAudio size={15} aria-hidden />
+          {title ?? t("subjectUi.asrTitle")}
+        </span>
         <label
           htmlFor={inputId}
           className={
             uploading || busy || active
-              ? "cursor-not-allowed rounded-md bg-blue-600/60 px-3 py-1.5 text-xs text-white"
-              : "cursor-pointer rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white"
+              ? "inline-flex cursor-not-allowed items-center gap-1.5 rounded-md bg-[var(--primary)]/60 px-3 py-1.5 text-xs text-[var(--primary-foreground)]"
+              : "inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-1.5 text-xs text-[var(--primary-foreground)] hover:opacity-90 focus-within:ring-2 focus-within:ring-[var(--ring)]"
           }
         >
-          {uploading ? "上传中…" : busy ? "处理中…" : label}
+          <Upload size={13} aria-hidden />
+          {uploading ? t("subjectUi.asrUploading") : busy ? t("subjectUi.asrProcessing") : label ?? t("subjectUi.asrUpload")}
           <input
             id={inputId}
             type="file"
             multiple
             accept={AUDIO_ACCEPT}
-            className="hidden"
+            className="sr-only"
             disabled={uploading || busy || active}
+            data-testid="asr-file-input"
             onChange={(event) => {
               choose(event.target.files);
               event.target.value = "";
             }}
           />
         </label>
-        <span className="text-xs opacity-60">
-          按时间连续切片；全部片段完成后才发布正式转写。
-        </span>
+        <span className="text-xs text-[var(--muted-foreground)]">{t("subjectUi.asrHint")}</span>
       </div>
 
       {job && (
         <div className="mt-2 space-y-1" data-asr-job-id={job.job_id} data-asr-status={job.status}>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono opacity-50">{job.job_id.slice(0, 8)}</span>
-            <span className={job.status === "failed" ? "text-red-600" : "text-amber-600"}>
-              {status}
-            </span>
+          <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="asr-job-status">
+            <span className="font-mono text-[10px] text-[var(--muted-foreground)]">{job.job_id.slice(0, 8)}</span>
+            <span className={job.status === "failed" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"}>{status}</span>
             {job.progress.chunks_total > 0 && (
-              <span className="opacity-60">
-                片段 {job.progress.chunks_completed}/{job.progress.chunks_total}
+              <span className="text-[var(--muted-foreground)]">
+                {t("subjectUi.asrChunks", {done: job.progress.chunks_completed, total: job.progress.chunks_total})}
               </span>
             )}
           </div>
           {active && (
-            <div className="h-1.5 overflow-hidden rounded bg-black/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-              <div className="h-full bg-blue-600 transition-all" style={{ width: `${percent}%` }} />
+            <div className="h-1.5 overflow-hidden rounded bg-[var(--muted)]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <div className="h-full bg-[var(--primary)] transition-all" style={{width: `${percent}%`}} />
             </div>
           )}
           <div className="flex flex-wrap gap-2">
@@ -119,9 +156,11 @@ export default function AsrJobPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => void cancel()}
-                className="rounded border px-2 py-1 text-xs disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--muted)] disabled:opacity-50"
+                data-testid="asr-cancel"
               >
-                取消转写
+                <Square size={11} aria-hidden />
+                {t("subjectUi.asrCancel")}
               </button>
             )}
             {job.can_retry && (
@@ -129,9 +168,11 @@ export default function AsrJobPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => void retry()}
-                className="rounded border border-amber-500 px-2 py-1 text-xs text-amber-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded border border-amber-500/60 px-2 py-1 text-xs text-amber-800 hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-200"
+                data-testid="asr-retry"
               >
-                继续未完成片段
+                <RotateCcw size={11} aria-hidden />
+                {t("subjectUi.asrRetry")}
               </button>
             )}
             {job.status === "completed" && !resultConsumed && (
@@ -139,20 +180,21 @@ export default function AsrJobPanel({
                 type="button"
                 disabled={resultLoading}
                 onClick={() => void loadResult()}
-                className="rounded border border-emerald-500 px-2 py-1 text-xs text-emerald-700 disabled:opacity-50"
+                className="rounded border border-emerald-500/60 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-300"
+                data-testid="asr-use-result"
               >
-                {resultLoading ? "读取中…" : "使用转写结果"}
+                {resultLoading ? t("subjectUi.asrLoadingResult") : t("subjectUi.asrUseResult")}
               </button>
             )}
           </div>
         </div>
       )}
 
-      {notice && !shownError && notice !== status && (
-        <div className="mt-1 text-xs text-emerald-700">{notice}</div>
+      {shownNotice && !shownError && shownNotice !== status && (
+        <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-300" data-testid="asr-notice">{shownNotice}</div>
       )}
-      {shownError && <div className="mt-1 text-xs text-red-600">{shownError}</div>}
-      {pollWarning && <div className="mt-1 text-xs text-amber-700">{pollWarning}</div>}
+      {shownError && <div className="mt-1 text-xs text-red-700 dark:text-red-300" data-testid="asr-error">{shownError}</div>}
+      {shownPollWarning && <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">{shownPollWarning}</div>}
     </div>
   );
 }

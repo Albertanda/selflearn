@@ -1,0 +1,591 @@
+{
+  "EngineRequest": {
+    "engine": "mineru",
+    "backend_mode": "cloud",
+    "model_version": "vlm",
+    "language": "auto",
+    "is_ocr": true,
+    "enable_formula": true,
+    "enable_table": true,
+    "parser_signature": "sig_fixture",
+    "adapter_version": "doc-adapter-v1",
+    "normalizer_version": "doc-normalize-v1",
+    "quality_version": "doc-quality-v1"
+  },
+  "QualityIssue": {
+    "code": "formula_symbol_conflict",
+    "severity": "warning",
+    "page": 5,
+    "slide": null,
+    "block_ids": [
+      "doc_fixture_formula"
+    ],
+    "evidence_kind": "comparison"
+  },
+  "RecognitionBlock": {
+    "block_id": "doc_fixture_formula",
+    "order": 0,
+    "kind": "formula",
+    "text": "$u_t+u u_x-\\alpha u_{xx}=0$",
+    "page": 5,
+    "slide": null,
+    "bbox": null,
+    "source_block_ids": [
+      "upstream_5_0"
+    ],
+    "asset_ids": [],
+    "formula_source": "native_omml",
+    "issues": [
+      {
+        "code": "formula_symbol_conflict",
+        "severity": "warning",
+        "page": 5,
+        "slide": null,
+        "block_ids": [
+          "doc_fixture_formula"
+        ],
+        "evidence_kind": "comparison"
+      }
+    ],
+    "review": "unreviewed"
+  },
+  "UsageRecord": {
+    "attempt_id": "attempt_fixture",
+    "request_started": true,
+    "reserved_output_tokens": 3072,
+    "actual_input_tokens": 1039,
+    "actual_output_tokens": 250,
+    "actual_reasoning_tokens": null,
+    "actual_cached_input_tokens": 0,
+    "usage_complete": true,
+    "finish_reason": "stop",
+    "cache_hit": false,
+    "error_code": null
+  },
+  "AdoptRequest": {
+    "request_id": "00000000-0000-4000-8000-000000000001",
+    "expected_material_revision": "fixture-material-rev",
+    "expected_document_state_revision": "dstate_00000000000000000000",
+    "expected_text_revision": "auto_fixture",
+    "expected_effective_text_signature": "effective_fixture",
+    "candidate_parse_revision": "dprev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "manual_action": "preserve_manual",
+    "confirm_replace_manual": false,
+    "review_ack": null
+  },
+  "DocumentState": {
+    "schema_version": 1,
+    "revision": "dstate_00000000000000000000",
+    "materials": {
+      "mat_fixture": {
+        "material_revision": "fixture-material-rev",
+        "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "parse_revision": "dprev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifact_sha256": "8dcdd14565be752d65ff7e971d818a834e8178e553cfc1986cf6117bb79e92c3",
+        "adoption_request_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "updated_at": "2026-10-31T00:00:00Z"
+  },
+  "ParseRevision": {
+    "schema_version": 1,
+    "parse_revision": "dprev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "material_id": "mat_fixture",
+    "material_revision": "fixture-material-rev",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "engine_request": {
+      "engine": "mineru",
+      "backend_mode": "cloud",
+      "model_version": "vlm",
+      "language": "auto",
+      "is_ocr": true,
+      "enable_formula": true,
+      "enable_table": true,
+      "parser_signature": "sig_fixture",
+      "adapter_version": "doc-adapter-v1",
+      "normalizer_version": "doc-normalize-v1",
+      "quality_version": "doc-quality-v1"
+    },
+    "base_parse_revision": null,
+    "original_pages": [
+      5
+    ],
+    "blocks": [
+      {
+        "block_id": "doc_fixture_formula",
+        "order": 0,
+        "kind": "formula",
+        "text": "$u_t+u u_x-\\alpha u_{xx}=0$",
+        "page": 5,
+        "slide": null,
+        "bbox": null,
+        "source_block_ids": [
+          "upstream_5_0"
+        ],
+        "asset_ids": [],
+        "formula_source": "native_omml",
+        "issues": [
+          {
+            "code": "formula_symbol_conflict",
+            "severity": "warning",
+            "page": 5,
+            "slide": null,
+            "block_ids": [
+              "doc_fixture_formula"
+            ],
+            "evidence_kind": "comparison"
+          }
+        ],
+        "review": "unreviewed"
+      }
+    ],
+    "coverage": {
+      "total": 73,
+      "units": [
+        {
+          "page": 1,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 2,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 3,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 4,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 5,
+          "slide": null,
+          "state": "needs_review"
+        },
+        {
+          "page": 6,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 7,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 8,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 9,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 10,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 11,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 12,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 13,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 14,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 15,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 16,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 17,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 18,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 19,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 20,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 21,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 22,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 23,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 24,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 25,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 26,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 27,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 28,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 29,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 30,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 31,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 32,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 33,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 34,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 35,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 36,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 37,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 38,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 39,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 40,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 41,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 42,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 43,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 44,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 45,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 46,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 47,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 48,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 49,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 50,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 51,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 52,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 53,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 54,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 55,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 56,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 57,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 58,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 59,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 60,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 61,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 62,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 63,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 64,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 65,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 66,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 67,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 68,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 69,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 70,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 71,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 72,
+          "slide": null,
+          "state": "unprocessed"
+        },
+        {
+          "page": 73,
+          "slide": null,
+          "state": "unprocessed"
+        }
+      ],
+      "complete": false
+    },
+    "quality": "needs_review",
+    "issues": [
+      {
+        "code": "formula_symbol_conflict",
+        "severity": "warning",
+        "page": 5,
+        "slide": null,
+        "block_ids": [
+          "doc_fixture_formula"
+        ],
+        "evidence_kind": "comparison"
+      }
+    ],
+    "review": "unreviewed",
+    "assets": [],
+    "created_at": "2026-10-31T00:00:00Z",
+    "artifact_sha256": "8dcdd14565be752d65ff7e971d818a834e8178e553cfc1986cf6117bb79e92c3"
+  },
+  "CreateParseJob": {
+    "request_id": "00000000-0000-4000-8000-000000000001",
+    "expected_material_revision": "fixture-material-rev",
+    "expected_effective_text_signature": "effective_fixture",
+    "engine_request": {
+      "engine": "mineru",
+      "backend_mode": "cloud",
+      "model_version": "vlm",
+      "language": "auto",
+      "is_ocr": true,
+      "enable_formula": true,
+      "enable_table": true,
+      "parser_signature": "sig_fixture",
+      "adapter_version": "doc-adapter-v1",
+      "normalizer_version": "doc-normalize-v1",
+      "quality_version": "doc-quality-v1"
+    },
+    "scope": "pages",
+    "pages": [
+      3,
+      5,
+      8,
+      14
+    ],
+    "force": false,
+    "allow_fallback": false,
+    "max_pages": 4
+  },
+  "CreateVisualJob": {
+    "request_id": "00000000-0000-4000-8000-000000000001",
+    "expected_material_revision": "fixture-material-rev",
+    "expected_effective_text_signature": "effective_fixture",
+    "base_parse_revision": "dprev_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "model_ref": {
+      "profile_id": "fixture-profile",
+      "model_id": "fixture-model",
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "targets": [
+      {
+        "page": 5,
+        "asset_id": null,
+        "bbox": null
+      }
+    ],
+    "max_calls": 1,
+    "max_output_tokens_per_call": 3072,
+    "max_reserved_output_tokens": 3072
+  },
+  "VisualEditRequest": {
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "expected_material_revision": "fixture-material-rev",
+    "expected_effective_text_signature": "effective_fixture",
+    "edits": [
+      {
+        "page": 5,
+        "text": "u_t + u u_x - \\alpha u_{xx} = 0"
+      }
+    ]
+  }
+}

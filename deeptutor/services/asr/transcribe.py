@@ -168,6 +168,18 @@ async def transcribe(audio_path: Path, *, language: str = "zh") -> dict:
         )
 
     audio_path = Path(audio_path)
+    if config.adapter == "deepseek":
+        from deeptutor.services.voice.adapters.deepseek import MAX_SOURCE_BYTES, DeepSeekSTTAdapter
+        from deeptutor.services.voice.base import VoiceProviderError
+        try:
+            with audio_path.open("rb") as handle:
+                audio = handle.read(MAX_SOURCE_BYTES + 1)
+            text = await DeepSeekSTTAdapter().transcribe(audio, config, filename=audio_path.name)
+            return {"text": text, "model": model_name, "base_url": base_url, "error": ""}
+        except OSError:
+            return _failure(base_url, model_name, "io", "ASR 无法读取音频。")
+        except VoiceProviderError as exc:
+            return _failure(base_url, model_name, "provider", str(exc))
     if config.request_style == STT_QWEN_CHAT:
         return await _transcribe_qwen(audio_path, config, language)
     url = f"{base_url}/audio/transcriptions"

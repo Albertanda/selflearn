@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "dataset_id": "sl01-multisubject-v1",
+  "version": "1.0.0",
+  "created_at": "2026-11-04T13:20:00Z",
+  "synthetic": true,
+  "personal_data": false,
+  "external_sources": false,
+  "license": "CC0-1.0",
+  "authors": [
+    "SL-01 synthetic fixtures (original prose by implementation agent)"
+  ],
+  "method": "Original synthetic prose authored for SL-01; no textbook, exam, recording, or web page was copied.",
+  "counts": {
+    "disciplines": 6,
+    "documents": 24,
+    "documents_per_discipline": 4,
+    "queries": 72,
+    "development_queries": 48,
+    "frozen_queries": 24
+  },
+  "formats": {
+    "txt": 6,
+    "md": 4,
+    "jpg": 1,
+    "scanned_pdf": 2,
+    "docx": 4,
+    "native_pdf": 3,
+    "pptx": 2,
+    "png": 2
+  },
+  "corpus": {
+    "path": "corpus.json",
+    "sha256": "eb7def6b1142c0f34da7b347b9bce9abb5d882529b3f6a9c3b450b59506b2bbf",
+    "canonical_sha256": "0c91892f5ffec761765722421c1e91e2d306a90022223630e6f8171ded28497d"
+  },
+  "queries": {
+    "path": "queries.json",
+    "sha256": "0e9b313a4cfa1255bb8f21e5dd9c200817ba53936cbac85a94527cb12cfe4196",
+    "canonical_sha256": "c1a6408eb1665c33e3765543dcb69087be50a21a65d4968ca987eb8e1fc94496",
+    "freeze_hash": "125b9cc00fd979572aac5aa62ed80e37e930b412bffe112c6c007da60ef9da36",
+    "frozen_query_ids": [
+      "q_sci_09",
+      "sci_frozen_cross",
+      "q_sci_11",
+      "q_sci_12",
+      "q_cs_09",
+      "q_cs_10",
+      "q_cs_11",
+      "q_cs_12",
+      "q_bus_09",
+      "q_bus_10",
+      "q_bus_11",
+      "q_bus_12",
+      "q_hum_09",
+      "q_hum_10",
+      "q_hum_11",
+      "q_hum_12",
+      "q_law_09",
+      "q_law_10",
+      "q_law_11",
+      "q_law_12",
+      "q_lang_09",
+      "q_lang_10",
+      "q_lang_11",
+      "q_lang_12"
+    ]
+  },
+  "document_hashes": [
+    {
+      "material_id": "mat_sci_main",
+      "discipline": "science",
+      "format": "txt",
+      "sha256": "6ac35f68075ad8c19ec445743d57e9fe994b3fb99b0fbc787a5f5aaf94d18f81"
+    },
+    {
+      "material_id": "mat_sci_supp",
+      "discipline": "science",
+      "format": "md",
+      "sha256": "28393891d28cced5295e911b9cc7617063900df409dc1ea31877daf21606cb44"
+    },
+    {
+      "material_id": "mat_sci_practice",
+      "discipline": "science",
+      "format": "jpg",
+      "sha256": "eba9c8d1fc683992c3740c9fa3f0557354261af213b431eb2e0d597cd0822778"
+    },
+    {
+      "material_id": "mat_sci_exam",
+      "discipline": "science",
+      "format": "scanned_pdf",
+      "sha256": "df6e465e9fd71ec726c2ae52b19027ac71e036f1fbab82da44e0d352f25bad5a"
+    },
+    {
+      "material_id": "mat_cs_main",
+      "discipline": "computer",
+      "format": "md",
+      "sha256": "897450ba5be7c45c381d938bc0ea98797b4fb86a95bd7cdc5834025ee73e5101"
+    },
+    {
+      "material_id": "mat_cs_supp",
+      "discipline": "computer",
+      "format": "txt",
+      "sha256": "8c788eb9e72205a39b735beacdb6f15d25bcc30cf47afa94563f21cfdeb2a780"
+    },
+    {
+      "material_id": "mat_cs_practice",
+      "discipline": "computer",
+      "format": "docx",
+      "sha256": "f00a95aa748384d9947258c7c2e574dbbc0af7979cc1d118afabb0d061e69d0f"
+    },
+    {
+      "material_id": "mat_cs_exam",
+      "discipline": "computer",
+      "format": "native_pdf",
+      "sha256": "9a140605befc2016171d81da1b4d7a3e0f98711d33e9949f74d398850b7b43f3"
+    },
+    {
+      "material_id": "mat_bus_main",
+      "discipline": "business",
+      "format": "native_pdf",
+      "sha256": "6296a5b1e4bf1caf789fd89e4d42599a2f11588607624b13628d56eee5faa16e"
+    },
+    {
+      "material_id": "mat_bus_supp",
+      "discipline": "business",
+      "format": "txt",
+      "sha256": "ae3d7864b87cbba62c1179228cdb6422fffd7994a429032fc5bd0a9f6e9707eb"
+    },
+    {
+      "material_id": "mat_bus_practice",
+      "discipline": "business",
+      "format": "docx",
+      "sha256": "241f77d518bc08d1691a587834831b7e1f709697827eaf5f897dbdc5c024b5d7"
+    },
+    {
+      "material_id": "mat_bus_exam",
+      "discipline": "business",
+      "format": "scanned_pdf",
+      "sha256": "73101cbdacd4f7d7cb42214644327644db94e0e7d066820af497be1a0c7b1617"
+    },
+    {
+      "material_id": "mat_hum_main",
+      "discipline": "humanities",
+      "format": "txt",
+      "sha256": "816c59e22494c4a034bc44267466a4b8203d959e9fa6de4784e2900ffa08e0f0"
+    },
+    {
+      "material_id": "mat_hum_supp",
+      "discipline": "humanities",
+      "format": "pptx",
+      "sha256": "66ed1d6a083bc95b547ae8b8b316cff99ba465a4bfe9c643954c8a5a13502d5d"
+    },
+    {
+      "material_id": "mat_hum_practice",
+      "discipline": "humanities",
+      "format": "md",
+      "sha256": "88fc038dfc722e56d2306487d583a26004c2e30f304e2b34f9486b494325d308"
+    },
+    {
+      "material_id": "mat_hum_exam",
+      "discipline": "humanities",
+      "format": "png",
+      "sha256": "017f856496d293c377d10c53b94d75c78f3c94bd6ae935c5d463c7694a57d300"
+    },
+    {
+      "material_id": "mat_law_main",
+      "discipline": "law",
+      "format": "txt",
+      "sha256": "82cf545928c0c93f8d8194fd9b88aa2a3751906a4063d43ad256aade5921c2a7"
+    },
+    {
+      "material_id": "mat_law_supp",
+      "discipline": "law",
+      "format": "md",
+      "sha256": "60a017576c3a73cef3e5e6bdb0b9b4b91a0a4d0ba2b1de703fa04300c5c75014"
+    },
+    {
+      "material_id": "mat_law_practice",
+      "discipline": "law",
+      "format": "docx",
+      "sha256": "22442035fb28f1480f4f8ac265c33a3a3a043d40fbac77fb6da60631540260c7"
+    },
+    {
+      "material_id": "mat_law_exam",
+      "discipline": "law",
+      "format": "native_pdf",
+      "sha256": "55e80a558cfaf7677ede43ddc81169f7e4ecbc38018633db6a069a32b8425917"
+    },
+    {
+      "material_id": "mat_lang_main",
+      "discipline": "language",
+      "format": "txt",
+      "sha256": "811b46e8d49fc6ce844a8f630ed36511d23adbe683ef7a3d3a3c1d0fb23d89c0"
+    },
+    {
+      "material_id": "mat_lang_supp",
+      "discipline": "language",
+      "format": "pptx",
+      "sha256": "e0228a57236897cb269094e5614dd12daf923dc2eb176942d67b0892f98392d8"
+    },
+    {
+      "material_id": "mat_lang_practice",
+      "discipline": "language",
+      "format": "docx",
+      "sha256": "f0fafe767efbae56e5f45562145d70bd101d926157bbd76ad846b5cfcd47f225"
+    },
+    {
+      "material_id": "mat_lang_exam",
+      "discipline": "language",
+      "format": "png",
+      "sha256": "3de838150c16d43a3e5acd26277f2ca890e90146902bd0c2d828491b2d79b75b"
+    }
+  ],
+  "generator": {
+    "path": "generate.py",
+    "entrypoint": "generate_corpus",
+    "formats": [
+      "docx",
+      "jpg",
+      "md",
+      "native_pdf",
+      "png",
+      "pptx",
+      "scanned_pdf",
+      "txt"
+    ],
+    "writes": "only to an explicit temporary --out directory; binary files are not committed",
+    "optional_dependencies": [
+      "reportlab",
+      "pypdf",
+      "PyMuPDF",
+      "python-docx",
+      "python-pptx",
+      "Pillow"
+    ]
+  },
+  "evaluator": {
+    "path": "tests/subject_learning/evaluate.py",
+    "baseline": "deterministic lexical BM25 reference, not product retrieval",
+    "live_model_calls": 0,
+    "vector_mode": "none",
+    "real_parser_quality": "not_run"
+  }
+}

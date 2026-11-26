@@ -141,3 +141,10 @@ def test_kimi_k3_is_vision_capable() -> None:
 def test_qwen38_max_enables_vision_without_legacy_vl_suffix() -> None:
     """Qwen3.8-Max is multimodal despite not carrying the legacy ``-vl`` suffix."""
     assert supports_vision("dashscope", "qwen3.8-max") is True
+
+
+def test_deepseek_flash_official_vision_aliases() -> None:
+    for model in ("deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"):
+        assert supports_vision("deepseek", model)
+    assert not supports_vision("deepseek", "deepseek-v4-pro")
+    assert not supports_vision("deepseek", "deepseek-flash-custom")

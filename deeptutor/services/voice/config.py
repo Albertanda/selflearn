@@ -21,6 +21,7 @@ AUTH_TOKEN = "token"  # Authorization: Token <key>  (reserved for Deepgram-style
 STT_MULTIPART = "multipart"  # OpenAI/Groq/SiliconFlow/Azure: file upload + form fields
 STT_BASE64_JSON = "base64_json"  # OpenRouter: {model, input_audio:{data,format}}
 STT_QWEN_CHAT = "qwen_chat_audio"  # DashScope: messages[].content[].input_audio
+STT_DEEPSEEK = "deepseek_asr"  # /v1/tools/asr: multipart file only
 
 # OpenAI caps speech input at 4096 chars; keep a safe generic ceiling.
 DEFAULT_MAX_INPUT_CHARS = 4096
@@ -70,6 +71,7 @@ __all__ = [
     "STT_MULTIPART",
     "STT_BASE64_JSON",
     "STT_QWEN_CHAT",
+    "STT_DEEPSEEK",
     "DEFAULT_MAX_INPUT_CHARS",
     "TTSConfig",
     "STTConfig",

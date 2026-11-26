@@ -712,6 +712,7 @@ class OpenAICompatProvider(LLMProvider):
         tool_choice: str | dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> LLMResponse:
+        on_wire_send = extra_kwargs.pop("_on_wire_send", None)
         try:
             if self._should_use_responses_api(model, reasoning_effort):
                 try:
@@ -725,10 +726,14 @@ class OpenAICompatProvider(LLMProvider):
                         tool_choice,
                     )
                     body.update(adapt_chat_kwargs_to_responses(extra_kwargs))
+                    if on_wire_send is not None:
+                        on_wire_send()
                     result = parse_response_output(await self._client.responses.create(**body))
                     self._record_responses_success(model, reasoning_effort)
                     return result
                 except Exception as responses_error:
+                    if on_wire_send is not None:
+                        raise
                     if self._spec and self._spec.name == "github_copilot":
                         raise
                     if not self._should_fallback_from_responses_error(responses_error):
@@ -746,8 +751,12 @@ class OpenAICompatProvider(LLMProvider):
             )
             request_kwargs.update({k: v for k, v in extra_kwargs.items() if v is not None})
             try:
+                if on_wire_send is not None:
+                    on_wire_send()
                 return self._parse(await self._client.chat.completions.create(**request_kwargs))
             except Exception as exc:
+                if on_wire_send is not None:
+                    raise
                 if request_kwargs.get(
                     "response_format"
                 ) is not None and self._is_response_format_error(exc):
@@ -758,7 +767,7 @@ class OpenAICompatProvider(LLMProvider):
                     return self._parse(await self._client.chat.completions.create(**retry_kwargs))
                 raise
         except Exception as e:
-            if tools and self._is_tool_format_error(e):
+            if on_wire_send is None and tools and self._is_tool_format_error(e):
                 return await self.chat_stream(
                     messages,
                     tools,

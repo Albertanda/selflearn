@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -102,7 +104,7 @@ export default function KbUpdateHistory({
                 <div className="border-t border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2">
                   {entry.error && (
                     <pre className="mb-2 whitespace-pre-wrap break-words rounded-md border border-red-200 bg-red-50 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-                      {entry.error}
+                      {localizeUiText(entry.error, t)}
                     </pre>
                   )}
                   {entry.logTail.length > 0 ? (

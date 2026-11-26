@@ -9,6 +9,7 @@ export const CUSTOM_PROVIDER_SERVICES = [
   "vision",
   "imagegen",
   "videogen",
+  "rerank",
 ] as const;
 
 export type CustomProviderService = (typeof CUSTOM_PROVIDER_SERVICES)[number];

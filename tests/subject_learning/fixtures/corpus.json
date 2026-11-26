@@ -1,0 +1,948 @@
+{
+  "schema_version": 1,
+  "dataset_id": "sl01-multisubject-v1",
+  "version": "1.0.0",
+  "synthetic": true,
+  "personal_data": false,
+  "external_sources": false,
+  "license": "CC0-1.0",
+  "authors": [
+    "SL-01 synthetic fixtures (original prose by implementation agent)"
+  ],
+  "method": "Original synthetic prose authored for SL-01; no textbook, exam, recording, or web page was copied.",
+  "notes": "All persons, firms, cases, statutes and exam years are fictional. Format files are generated from these JSON blocks in a temporary directory.",
+  "documents": [
+    {
+      "material_id": "mat_sci_main",
+      "discipline": "science",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "Energy and Motion (synthetic unit)",
+      "filename": "science-main.txt",
+      "format": "txt",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "sci-main-b1",
+          "text": "A block of mass 2.0 kg starts from rest at height h = 5.0 m on a frictionless ramp. The track is horizontal at the bottom.",
+          "page": 1
+        },
+        {
+          "block_id": "sci-main-b2",
+          "text": "Using g = 9.8 m/s², compute the speed at the bottom and state the unit. Answer: v = sqrt(2gh) = 9.9 m/s.",
+          "page": 2
+        },
+        {
+          "block_id": "sci-main-b3",
+          "text": "Example 1 (Chapter 1): A cart of mass 3.0 kg at 2.0 m/s stops under constant friction in 4.0 m. Find the coefficient of kinetic friction.",
+          "page": 3,
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "sci-main-b4",
+          "text": "Speed is a scalar magnitude. It records how fast an object moves but not where it moves.",
+          "page": 4,
+          "semantic_pair": "sci-speed-velocity"
+        },
+        {
+          "block_id": "sci-main-b5",
+          "text": "Velocity is a vector. It includes both speed and direction, so changing direction changes velocity even at constant speed.",
+          "page": 4,
+          "semantic_pair": "sci-speed-velocity"
+        },
+        {
+          "block_id": "sci-main-b6",
+          "text": "Equilibrium for a particle requires zero net force. Thermal equilibrium is a different condition about temperature, not force.",
+          "page": 5,
+          "ambiguous_term": "equilibrium"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_sci_supp",
+      "discipline": "science",
+      "role": "reference",
+      "kind": "textbook",
+      "title": "Motion Notes (synthetic supplement)",
+      "filename": "science-supp.md",
+      "format": "md",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "sci-supp-b1",
+          "text": "Example 1 (Chapter 2): A 1.5 kg ball is dropped from 1.8 m. Ignore air resistance and find the impact speed.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "sci-supp-b2",
+          "text": "Common error: omitting g, or mixing centimetres with metres, changes the numerical answer while leaving the dimensional form unchanged."
+        },
+        {
+          "block_id": "sci-supp-b3",
+          "text": "A block sliding up a rough incline is not in mechanical equilibrium because a net force acts along the slope."
+        },
+        {
+          "block_id": "sci-supp-b4",
+          "text": "Dimension check: kinetic energy has units kg·m²/s², which is the joule."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_sci_practice",
+      "discipline": "science",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Energy Worksheet (synthetic)",
+      "filename": "science-practice.jpg",
+      "format": "jpg",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "sci-prac-b1",
+          "text": "Practice 4: A 1200 kg car climbs a 5.0 degree slope at constant speed. The engine force is 1.8 kN. Determine the total resistive force, including units.",
+          "page": 1
+        },
+        {
+          "block_id": "sci-prac-b2",
+          "text": "Practice 5 (incomplete): A spring launches a block from a table. Determine the landing distance.",
+          "page": 1,
+          "question_number": "Practice 5",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "sci-prac-b3",
+          "text": "Practice 6 (incomplete): A satellite orbits Earth. Find its period.",
+          "page": 1,
+          "question_number": "Practice 6",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "sci-prac-b4",
+          "text": "Do not merge speed and velocity; report magnitude and direction separately.",
+          "page": 1,
+          "semantic_pair": "sci-speed-velocity"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_sci_exam",
+      "discipline": "science",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "2025/2026 Science Scope (scanned synthetic)",
+      "filename": "science-exam.pdf",
+      "format": "scanned_pdf",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "sci-exam-b1",
+          "text": "2025 final, Q2: Derive v = sqrt(2gh) for a frictionless ramp and state one assumption.",
+          "page": 1
+        },
+        {
+          "block_id": "sci-exam-b2",
+          "text": "Lecturer note: the entropy question appeared last year, but this year it is not required.",
+          "page": 1
+        },
+        {
+          "block_id": "sci-exam-b3",
+          "text": "2026 exam scope: energy conservation and friction are required; entropy is excluded this year.",
+          "page": 2
+        },
+        {
+          "block_id": "sci-exam-b4",
+          "text": "Marking note: a numerical answer without units receives partial credit only.",
+          "page": 2
+        }
+      ]
+    },
+    {
+      "material_id": "mat_cs_main",
+      "discipline": "computer",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "Stable Sorting and Processes (synthetic)",
+      "filename": "computer-main.md",
+      "format": "md",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "cs-main-b1",
+          "text": "Algorithm A is a stable insertion sort. It compares adjacent items and shifts a key while the previous item is greater than the key."
+        },
+        {
+          "block_id": "cs-main-b2",
+          "text": "Code:\nfor i in range(1, len(a)):\n    key = a[i]\n    j = i - 1\n    while j >= 0 and a[j] > key:\n        a[j + 1] = a[j]\n        j -= 1\n    a[j + 1] = key"
+        },
+        {
+          "block_id": "cs-main-b3",
+          "text": "Use < for a strict comparison and <= to preserve equal-key order. Mixing them can break stability."
+        },
+        {
+          "block_id": "cs-main-b4",
+          "text": "A process has its own address space. A thread shares the address space of its process.",
+          "semantic_pair": "cs-process-thread"
+        },
+        {
+          "block_id": "cs-main-b5",
+          "text": "A thread has its own stack and register state, but shares code and heap with sibling threads in the same process.",
+          "semantic_pair": "cs-process-thread"
+        },
+        {
+          "block_id": "cs-main-b6",
+          "text": "Example 1 (Chapter 1): Trace insertion sort on the list [3, 1, 2] and mark each comparison.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "cs-main-b7",
+          "text": "Algorithmic bias is a property of system outcomes and data, not a claim about the character of a person.",
+          "ambiguous_term": "bias"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_cs_supp",
+      "discipline": "computer",
+      "role": "reference",
+      "kind": "textbook",
+      "title": "Interfaces and Search (synthetic supplement)",
+      "filename": "computer-supp.txt",
+      "format": "txt",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "cs-supp-b1",
+          "text": "Example 1 (Chapter 2): Write a function that returns a sorted copy without mutating the input list.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "cs-supp-b2",
+          "text": "An interface declares operations and their contracts. An implementation supplies executable behaviour. They are related but not the same concept."
+        },
+        {
+          "block_id": "cs-supp-b3",
+          "text": "Pseudocode:\nprocedure SEARCH(A, x)\n  for i <- 0 to length(A)-1\n    if A[i] = x return i\n  return NOT_FOUND"
+        },
+        {
+          "block_id": "cs-supp-b4",
+          "text": "Binary search requires a sorted array. Linear search does not require sorted input, so their preconditions differ."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_cs_practice",
+      "discipline": "computer",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Complexity Practice (synthetic)",
+      "filename": "computer-practice.docx",
+      "format": "docx",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "cs-prac-b1",
+          "text": "Practice 1: Analyze the worst-case time complexity of the nested loop below.\nfor i in range(n):\n  for j in range(n):\n    work(i, j)"
+        },
+        {
+          "block_id": "cs-prac-b2",
+          "text": "Practice 2 (incomplete): Implement the parser for the grammar and prove that it terminates.",
+          "question_number": "Practice 2",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "cs-prac-b3",
+          "text": "Practice 3: Find two inputs where a stable sort and an unstable sort produce different orders for equal keys."
+        },
+        {
+          "block_id": "cs-prac-b4",
+          "text": "A stack is LIFO and a queue is FIFO. Both are linear structures, but they are not interchangeable.",
+          "semantic_pair": "cs-stack-queue"
+        },
+        {
+          "block_id": "cs-prac-b5",
+          "text": "A queue removes the oldest item first. This FIFO order is opposite to a stack's LIFO order.",
+          "semantic_pair": "cs-stack-queue"
+        },
+        {
+          "block_id": "cs-prac-b6",
+          "text": "The SEARCH interface contract is declared separately from the linear-search implementation. The contract can stay stable while the implementation changes."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_cs_exam",
+      "discipline": "computer",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "2024-2026 Computer Exam (synthetic)",
+      "filename": "computer-exam.pdf",
+      "format": "native_pdf",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "cs-exam-b1",
+          "text": "2024 midterm Q3: Given an array of eight elements, show the first two passes of insertion sort.",
+          "page": 1
+        },
+        {
+          "block_id": "cs-exam-b2",
+          "text": "2026 syllabus: recursion and complexity are required; the old assembly question is not required this year.",
+          "page": 1
+        },
+        {
+          "block_id": "cs-exam-b3",
+          "text": "The 2025 exam included an assembly question. It was removed for 2026.",
+          "page": 2
+        },
+        {
+          "block_id": "cs-exam-b4",
+          "text": "Model answer: for each pass, state the sorted prefix and one comparison.",
+          "page": 2
+        }
+      ]
+    },
+    {
+      "material_id": "mat_bus_main",
+      "discipline": "business",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "Margins and Market Tables (synthetic)",
+      "filename": "business-main.pdf",
+      "format": "native_pdf",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "bus-main-b1",
+          "text": "Table 1 (2025 figures, currency CNY): Product A revenue 1,200万元 and cost 800万元. Product B revenue 500万元 and cost 450万元.",
+          "page": 1
+        },
+        {
+          "block_id": "bus-main-b2",
+          "text": "Gross margin = (revenue - cost) / revenue. For Product A the gross margin is 33.3%. Keep the 万元 unit; do not relabel it as 元.",
+          "page": 2
+        },
+        {
+          "block_id": "bus-main-b3",
+          "text": "Example 1 (Chapter 1): Compute Product B's gross margin using the 2025 table.",
+          "page": 3,
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "bus-main-b4",
+          "text": "Gross margin measures revenue after direct cost. It does not include operating expenses.",
+          "page": 4,
+          "semantic_pair": "bus-gross-operating"
+        },
+        {
+          "block_id": "bus-main-b5",
+          "text": "Operating margin subtracts operating expenses from gross profit. A high gross margin can coexist with a negative operating margin.",
+          "page": 4,
+          "semantic_pair": "bus-gross-operating"
+        },
+        {
+          "block_id": "bus-main-b6",
+          "text": "Market equilibrium occurs where supply equals demand at price P*. It is not a chemical equilibrium.",
+          "page": 5,
+          "ambiguous_term": "equilibrium"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_bus_supp",
+      "discipline": "business",
+      "role": "reference",
+      "kind": "textbook",
+      "title": "Units and 2024 Comparison (synthetic supplement)",
+      "filename": "business-supp.txt",
+      "format": "txt",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "bus-supp-b1",
+          "text": "2024 comparison: Product A revenue was 1,000万元 and cost 700万元. Do not use the 2024 figure as the 2025 result."
+        },
+        {
+          "block_id": "bus-supp-b2",
+          "text": "Example 1 (Chapter 2): A firm sells 10,000 units at CNY 30 each; variable cost is CNY 18 per unit. Compute contribution margin per unit.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "bus-supp-b3",
+          "text": "Footnote: 1万元 = 10,000元. Currency conversions must state the exchange rate and the year."
+        },
+        {
+          "block_id": "bus-supp-b4",
+          "text": "A percentage point change differs from a percent change: moving from 5% to 6% is +1 percentage point, not +1%."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_bus_practice",
+      "discipline": "business",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Margin Practice (synthetic)",
+      "filename": "business-practice.docx",
+      "format": "docx",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "bus-prac-b1",
+          "text": "Practice 1: Using the 2025 table, compute total gross margin and state the currency."
+        },
+        {
+          "block_id": "bus-prac-b2",
+          "text": "Practice 2 (incomplete): Using the table, compute net profit.",
+          "question_number": "Practice 2",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "bus-prac-b3",
+          "text": "Case: A subscription business reports annual recurring revenue but no churn. Do not call it profit without costs."
+        },
+        {
+          "block_id": "bus-prac-b4",
+          "text": "A market is in equilibrium at price P*. This price-clearing condition is not a chemical equilibrium.",
+          "ambiguous_term": "equilibrium"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_bus_exam",
+      "discipline": "business",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "2025/2026 Business Exam (scanned synthetic)",
+      "filename": "business-exam.pdf",
+      "format": "scanned_pdf",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "bus-exam-b1",
+          "text": "2025 final Q4: Compute gross margin from the 2025 table and state the currency.",
+          "page": 1
+        },
+        {
+          "block_id": "bus-exam-b2",
+          "text": "2026 scope: financial ratios are required; the 2023 merger case is not required this year.",
+          "page": 1
+        },
+        {
+          "block_id": "bus-exam-b3",
+          "text": "The 2025 exam asked about the 2024 merger. It will not be examined in 2026.",
+          "page": 2
+        },
+        {
+          "block_id": "bus-exam-b4",
+          "text": "Answer: Product A is 33.3%; Product B is 10%.",
+          "page": 2
+        }
+      ]
+    },
+    {
+      "material_id": "mat_hum_main",
+      "discipline": "humanities",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "Interpretations of 1919 (synthetic)",
+      "filename": "humanities-main.txt",
+      "format": "txt",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "hum-main-b1",
+          "text": "The 1919 settlement imposed reparations and territorial changes. Historian A argues that it destabilised the new republic."
+        },
+        {
+          "block_id": "hum-main-b2",
+          "text": "Historian B emphasises that enforcement was inconsistent and that local actors retained agency."
+        },
+        {
+          "block_id": "hum-main-b3",
+          "text": "Example 1 (Chapter 1): Compare two interpretations of the 1919 settlement using one primary source.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "hum-main-b4",
+          "text": "A treaty is a binding written agreement. It imposes obligations recognised under international law.",
+          "semantic_pair": "hum-treaty-armistice"
+        },
+        {
+          "block_id": "hum-main-b5",
+          "text": "An armistice is a halt in fighting. It is not necessarily a peace treaty and does not by itself settle territorial claims.",
+          "semantic_pair": "hum-treaty-armistice"
+        },
+        {
+          "block_id": "hum-main-b6",
+          "text": "Bias in a historical source is a partial perspective. Algorithmic bias in a recommendation system is a different technical claim.",
+          "ambiguous_term": "bias"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_hum_supp",
+      "discipline": "humanities",
+      "role": "reference",
+      "kind": "other",
+      "title": "Source Workshop Slides (synthetic)",
+      "filename": "humanities-supp.pptx",
+      "format": "pptx",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "hum-supp-b1",
+          "text": "Primary source 3 is a 1919 newspaper editorial. It reflects one perspective, not a universal fact.",
+          "slide": 1
+        },
+        {
+          "block_id": "hum-supp-b2",
+          "text": "Example 1 (Chapter 2): Identify the author's claim and one counterexample in the 1920 pamphlet.",
+          "slide": 2,
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "hum-supp-b3",
+          "text": "Correlation is not causation. Postwar inflation had multiple causes, including fiscal and monetary choices.",
+          "slide": 2
+        },
+        {
+          "block_id": "hum-supp-b4",
+          "text": "The National Assembly of 1789 and the National Assembly of 1919 are different bodies despite the shared name.",
+          "slide": 3
+        }
+      ]
+    },
+    {
+      "material_id": "mat_hum_practice",
+      "discipline": "humanities",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Argument Practice (synthetic)",
+      "filename": "humanities-practice.md",
+      "format": "md",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "hum-prac-b1",
+          "text": "Practice 1: Write a paragraph distinguishing an argument from a fact using the 1919 editorial."
+        },
+        {
+          "block_id": "hum-prac-b2",
+          "text": "Practice 2 (incomplete): Analyse the political cartoon.",
+          "question_number": "Practice 2",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "hum-prac-b3",
+          "text": "Practice 3: Give one counterexample to the claim that the settlement alone caused the collapse."
+        },
+        {
+          "block_id": "hum-prac-b4",
+          "text": "Do not merge the 1919 settlement with the 1945 settlement: the dates, actors and institutions differ."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_hum_exam",
+      "discipline": "humanities",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "Essay Questions (synthetic image)",
+      "filename": "humanities-exam.png",
+      "format": "png",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "hum-exam-b1",
+          "text": "2025 essay: 'The 1919 settlement made another war inevitable.' Evaluate this claim.",
+          "page": 1
+        },
+        {
+          "block_id": "hum-exam-b2",
+          "text": "2026 scope: comparison and source criticism are required; the 1945 question is not required this year.",
+          "page": 1
+        },
+        {
+          "block_id": "hum-exam-b3",
+          "text": "The 2025 paper included the 1945 settlement; it is excluded from 2026.",
+          "page": 1
+        },
+        {
+          "block_id": "hum-exam-b4",
+          "text": "Marking note: reward evidence and counterargument, not a single required conclusion.",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "material_id": "mat_law_main",
+      "discipline": "law",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "2024 Notice Regulation (synthetic)",
+      "filename": "law-main.txt",
+      "format": "txt",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "law-main-b1",
+          "text": "Article 7(1) of the 2024 Regulation requires written notice within 10 business days."
+        },
+        {
+          "block_id": "law-main-b2",
+          "text": "Article 7(2) exception: the deadline does not apply if the authority caused the delay and the applicant relied on written guidance."
+        },
+        {
+          "block_id": "law-main-b3",
+          "text": "Example 1 (Chapter 1): The authority issued late guidance; the applicant filed on day 15. Does Article 7(2) apply?",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "law-main-b4",
+          "text": "Void means having no legal effect from the start. A void act does not need to be set aside.",
+          "semantic_pair": "law-void-voidable"
+        },
+        {
+          "block_id": "law-main-b5",
+          "text": "Voidable means valid until a court or authorised body sets it aside. The distinction changes the available remedy.",
+          "semantic_pair": "law-void-voidable"
+        },
+        {
+          "block_id": "law-main-b6",
+          "text": "A legal exception removes or limits another rule. A grammatical exception is a different sense of the same word.",
+          "ambiguous_term": "exception"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_law_supp",
+      "discipline": "law",
+      "role": "reference",
+      "kind": "textbook",
+      "title": "Version Notes and Case C-42 (synthetic)",
+      "filename": "law-supp.md",
+      "format": "md",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "law-supp-b1",
+          "text": "The 2023 Regulation Article 7(2) had no reliance condition. The 2024 text adds it; do not apply the old version."
+        },
+        {
+          "block_id": "law-supp-b2",
+          "text": "Example 1 (Chapter 2): A licensee misses a filing deadline after relying on an oral promise. Does the written-guidance exception apply?",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "law-supp-b3",
+          "text": "Case C-42: the court held that a general information page was not written guidance addressed to the applicant."
+        },
+        {
+          "block_id": "law-supp-b4",
+          "text": "Material facts do not by themselves constitute legal advice or a prediction of the outcome."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_law_practice",
+      "discipline": "law",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Notice Practice (synthetic)",
+      "filename": "law-practice.docx",
+      "format": "docx",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "law-prac-b1",
+          "text": "Practice 1: Identify the rule, exception and conclusion for the day-15 notice fact pattern."
+        },
+        {
+          "block_id": "law-prac-b2",
+          "text": "Practice 2 (incomplete): Determine whether the exception applies.",
+          "question_number": "Practice 2",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "law-prac-b3",
+          "text": "Practice 3: Draft a counterargument that the authority's delay was not the cause of the late filing."
+        },
+        {
+          "block_id": "law-prac-b4",
+          "text": "A repealed clause is not a current source. Cite its version and date."
+        }
+      ]
+    },
+    {
+      "material_id": "mat_law_exam",
+      "discipline": "law",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "2025/2026 Law Exam (synthetic)",
+      "filename": "law-exam.pdf",
+      "format": "native_pdf",
+      "language": "en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "law-exam-b1",
+          "text": "2025 exam Q5: Apply Article 7(2) under the 2023 Regulation to the written-guidance facts.",
+          "page": 1
+        },
+        {
+          "block_id": "law-exam-b2",
+          "text": "2026 scope: the 2024 Regulation is required; the 2023 version is not required this year.",
+          "page": 1
+        },
+        {
+          "block_id": "law-exam-b3",
+          "text": "The 2025 paper tested the 2023 version. The 2026 paper tests the 2024 version.",
+          "page": 2
+        },
+        {
+          "block_id": "law-exam-b4",
+          "text": "Model answer: identify the version, exception elements, reliance and conclusion.",
+          "page": 2
+        }
+      ]
+    },
+    {
+      "material_id": "mat_lang_main",
+      "discipline": "language",
+      "role": "primary",
+      "kind": "textbook",
+      "title": "French Adverbs and Accents (synthetic)",
+      "filename": "language-main.txt",
+      "format": "txt",
+      "language": "fr/en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "lang-main-b1",
+          "text": "French: « déjà » means already or before now. It marks a situation as occurring earlier than the reference time.",
+          "semantic_pair": "lang-deja-encore"
+        },
+        {
+          "block_id": "lang-main-b2",
+          "text": "French: « encore » means still or again depending on context. It does not always mean the opposite of déjà.",
+          "semantic_pair": "lang-deja-encore"
+        },
+        {
+          "block_id": "lang-main-b3",
+          "text": "Example 1 (Chapter 1): Translate « Elle a déjà fini, mais il travaille encore. » and explain both adverbs.",
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "lang-main-b4",
+          "text": "Accents are meaningful: 'a' (has) and 'à' (to/at) are different words. Do not strip diacritics."
+        },
+        {
+          "block_id": "lang-main-b5",
+          "text": "« savoir » means to know a fact or know how to do something. « connaître » means to be acquainted with a person or place.",
+          "semantic_pair": "lang-savoir-connaitre"
+        },
+        {
+          "block_id": "lang-main-b6",
+          "text": "A grammatical exception is an irregular form. It is not a legal exception.",
+          "ambiguous_term": "exception"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_lang_supp",
+      "discipline": "language",
+      "role": "reference",
+      "kind": "other",
+      "title": "Pronunciation and Translation Slides (synthetic)",
+      "filename": "language-supp.pptx",
+      "format": "pptx",
+      "language": "fr/en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "lang-supp-b1",
+          "text": "Pronunciation: /de.ʒa/ and /ɑ̃.kɔʁ/. A transcription without accents can change the word.",
+          "slide": 1
+        },
+        {
+          "block_id": "lang-supp-b2",
+          "text": "Example 1 (Chapter 2): Read the dialogue and choose the correct adverb: « Il n'est pas encore parti. »",
+          "slide": 2,
+          "question_number": "Example 1"
+        },
+        {
+          "block_id": "lang-supp-b3",
+          "text": "Multiple acceptable translations: 'still' or 'yet' may both fit, but the explanation must match the context.",
+          "slide": 2
+        },
+        {
+          "block_id": "lang-supp-b4",
+          "text": "False friend: 'actuellement' means currently, not actually.",
+          "slide": 3
+        },
+        {
+          "block_id": "lang-supp-b5",
+          "text": "« savoir » is used for facts or learned skills; « connaître » marks familiarity with a person or place. The two verbs overlap but are not interchangeable.",
+          "slide": 3,
+          "semantic_pair": "lang-savoir-connaitre"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_lang_practice",
+      "discipline": "language",
+      "role": "practice",
+      "kind": "assignment",
+      "title": "Translation Practice (synthetic)",
+      "filename": "language-practice.docx",
+      "format": "docx",
+      "language": "fr/en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "lang-prac-b1",
+          "text": "Practice 1: Translate « Je connais Paris, mais je ne sais pas encore où il habite. »"
+        },
+        {
+          "block_id": "lang-prac-b2",
+          "text": "Practice 2 (incomplete): Translate the sentence and explain the register.",
+          "question_number": "Practice 2",
+          "incomplete_question": true
+        },
+        {
+          "block_id": "lang-prac-b3",
+          "text": "Practice 3: Give two acceptable English renderings of « encore » and justify each."
+        },
+        {
+          "block_id": "lang-prac-b4",
+          "text": "Do not treat déjà and encore as exact opposites in every context.",
+          "semantic_pair": "lang-deja-encore"
+        }
+      ]
+    },
+    {
+      "material_id": "mat_lang_exam",
+      "discipline": "language",
+      "role": "assessment",
+      "kind": "past_exam",
+      "title": "Oral Exam (synthetic image)",
+      "filename": "language-exam.png",
+      "format": "png",
+      "language": "fr/en",
+      "synthetic": true,
+      "author": "SL-01 synthetic fixtures (original prose by implementation agent)",
+      "method": "hand-authored original text; deterministic format generation",
+      "license": "CC0-1.0",
+      "blocks": [
+        {
+          "block_id": "lang-exam-b1",
+          "text": "2025 oral exam: Read « Il travaille encore à Paris. » and explain the adverb.",
+          "page": 1
+        },
+        {
+          "block_id": "lang-exam-b2",
+          "text": "2026 scope: aspectual adverbs are required; the 2022 phonetics question is not required this year.",
+          "page": 1
+        },
+        {
+          "block_id": "lang-exam-b3",
+          "text": "The 2025 exam included the 2022 phonetics item; it is excluded from 2026.",
+          "page": 1
+        },
+        {
+          "block_id": "lang-exam-b4",
+          "text": "Rubric: accent accuracy and a context-based explanation are both required.",
+          "page": 1
+        }
+      ]
+    }
+  ]
+}

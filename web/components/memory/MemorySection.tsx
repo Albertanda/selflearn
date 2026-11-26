@@ -1465,7 +1465,7 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
             </span>
             {typeof s.count === "number" && (
               <span className="ml-2 text-[var(--muted-foreground)]">
-                count={s.count}
+                {t("count")}={s.count}
               </span>
             )}
             {s.delta && (
@@ -1480,17 +1480,17 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
             )}
             {s.args && Object.keys(s.args).length > 0 && (
               <div className="mt-1 text-[var(--muted-foreground)]">
-                args: {JSON.stringify(s.args)}
+                {t("args")}: {JSON.stringify(s.args)}
               </div>
             )}
             {s.ops && (
               <div className="mt-1 text-[var(--muted-foreground)]">
-                ops: {s.ops.length}
+                {t("ops")}: {s.ops.length}
               </div>
             )}
             {typeof s.ops_emitted === "number" && (
               <div className="mt-1 text-[var(--muted-foreground)]">
-                ops_emitted={s.ops_emitted} · turns={s.turns_used ?? "?"}
+                {t("ops_emitted")}={s.ops_emitted} · {t("turns")}={s.turns_used ?? "?"}
                 {s.tools_used
                   ? ` · ${Object.entries(s.tools_used)
                       .map(([k, v]) => `${k}=${v}`)
@@ -1500,7 +1500,7 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
             )}
             {s.report && (
               <div className="mt-1 text-[var(--muted-foreground)]">
-                accepted={String(s.report.accepted)}
+                {t("accepted")}={String(s.report.accepted)}
                 {s.report.reason ? ` · ${s.report.reason}` : ""}
               </div>
             )}

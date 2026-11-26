@@ -372,6 +372,7 @@ async def complete_response(
     retry_delay: float = DEFAULT_RETRY_DELAY,
     exponential_backoff: bool = DEFAULT_EXPONENTIAL_BACKOFF,
     strict_image_attempt: bool = False,
+    on_wire_send: Any = None,
     **kwargs: Any,
 ) -> "LLMResponse":
     """Like :func:`complete`, but returns the full provider response.
@@ -423,6 +424,26 @@ async def complete_response(
     extra_kwargs = _sanitize_call_kwargs(
         binding=capability_binding, model=config.model, kwargs=kwargs
     )
+    dispatch_errors: list[BaseException] = []
+    if on_wire_send is not None:
+        from deeptutor.services.llm.exceptions import LLMConfigError
+        from deeptutor.services.llm.provider_core.openai_compat_provider import OpenAICompatProvider
+        from deeptutor.services.llm.provider_core.anthropic_provider import AnthropicProvider
+        from deeptutor.services.llm.provider_core.azure_openai_provider import AzureOpenAIProvider
+
+        if type(provider) not in {OpenAICompatProvider, AnthropicProvider, AzureOpenAIProvider}:
+            raise LLMConfigError("当前供应商尚不支持有预算的学习提取；请配置 OpenAI 兼容、Anthropic 或 Azure 连接")
+        # Private adapter hook is consumed locally, never serialized to a
+        # provider payload. No retries/degradation may share one reservation.
+        def guarded_send() -> None:
+            try:
+                on_wire_send()
+            except BaseException as exc:
+                dispatch_errors.append(exc)
+                raise
+
+        extra_kwargs["_on_wire_send"] = guarded_send
+        retry_delays = ()
 
     try:
         response = await provider.chat_with_retry(
@@ -433,14 +454,18 @@ async def complete_response(
             retry_delays=retry_delays,
             allow_image_fallback=(
                 False
-                if strict_image_attempt
+                if strict_image_attempt or on_wire_send is not None
                 else not supports_vision(capability_binding, config.model)
             ),
             **extra_kwargs,
         )
     except Exception as exc:
+        if dispatch_errors:
+            raise dispatch_errors[0]
         raise map_error(exc, provider=config.provider_name) from exc
 
+    if dispatch_errors:
+        raise dispatch_errors[0]
     if response.finish_reason == "error":
         raise map_error(
             RuntimeError(response.content or "LLM request failed"), provider=config.provider_name

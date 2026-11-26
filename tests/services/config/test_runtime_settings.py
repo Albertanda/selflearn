@@ -244,7 +244,9 @@ def test_startup_ensure_creates_missing_runtime_jsons_with_defaults(
         "imagegen",
         "videogen",
         "vision",
+        "rerank",
     }
+    assert _read_json(settings_dir / "model_catalog.json")["services"]["rerank"]["enabled"] is False
 
 
 def test_mineru_defaults_and_normalization(tmp_path: Path) -> None:
@@ -418,6 +420,7 @@ def test_document_parsing_v1_to_v2_migration(tmp_path: Path) -> None:
     assert mineru["allow_local_model_download"] is False
     # All engines are always present after normalization.
     assert set(full["engines"]) == {
+        "deepseek",
         "text_only",
         "mineru",
         "docling",

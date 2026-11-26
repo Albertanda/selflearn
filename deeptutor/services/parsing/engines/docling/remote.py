@@ -13,6 +13,8 @@ loop).
 from __future__ import annotations
 
 from collections.abc import Callable
+from deeptutor.services.embedding.metering import post_parser_file
+
 import json
 import logging
 from pathlib import Path
@@ -106,7 +108,7 @@ def _convert_file(source_path: Path, base_url: str, config: DoclingConfig) -> st
             base_url=base_url, headers=headers, timeout=_SUBMIT_TIMEOUT_SECONDS
         ) as client:
             try:
-                response = client.post(_CONVERT_ENDPOINT, files=files, data=data)
+                response = post_parser_file(client, _CONVERT_ENDPOINT, files=files, data=data)
             except httpx.HTTPError as exc:
                 raise _ConnectivityError(f"Docling server request failed: {exc}") from exc
             try:

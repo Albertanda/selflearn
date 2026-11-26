@@ -5,6 +5,8 @@ from typing import Any, Dict
 
 import httpx
 
+from deeptutor.services.embedding.metering import post_embedding
+
 from deeptutor.services.llm.openai_http_client import disable_ssl_verify_enabled
 
 from .base import BaseEmbeddingAdapter, EmbeddingRequest, EmbeddingResponse
@@ -130,7 +132,7 @@ class CohereEmbeddingAdapter(BaseEmbeddingAdapter):
         async with httpx.AsyncClient(
             timeout=self.request_timeout, verify=not disable_ssl_verify_enabled()
         ) as client:
-            response = await client.post(url, json=payload, headers=headers)
+            response = await post_embedding(client, url, json=payload, headers=headers)
 
             if response.status_code >= 400:
                 logger.error(f"HTTP {response.status_code} response body: {response.text}")

@@ -12,7 +12,7 @@ from typing import Any
 from llama_index.core import Document, Settings, VectorStoreIndex
 from llama_index.core.ingestion import IngestionPipeline
 from llama_index.core.node_parser import SentenceSplitter
-from llama_index.core.schema import BaseNode
+from llama_index.core.schema import BaseNode, TextNode
 
 from . import vector_store
 
@@ -72,9 +72,20 @@ def documents_to_nodes(documents: list[Any], *, show_progress: bool = True) -> l
     preembedded_nodes = [document for document in documents if _has_precomputed_embedding(document)]
 
     nodes: list[Any] = []
-    if text_documents:
+    disputed = [doc for doc in text_documents if (doc.metadata or {}).get("semantic_pending") is True]
+    standard = [doc for doc in text_documents if (doc.metadata or {}).get("semantic_pending") is not True]
+    if standard:
         pipeline = build_ingestion_pipeline()
-        nodes.extend(pipeline.run(documents=text_documents, show_progress=show_progress))
+        nodes.extend(pipeline.run(documents=standard, show_progress=show_progress))
+    if disputed:
+        # Splitting an OCR reading away from its alternative would turn it into a fact.
+        # A plain TextNode represents one already-bounded source unit.
+        units = [TextNode(text=doc.text, metadata=doc.metadata,
+                          excluded_embed_metadata_keys=doc.excluded_embed_metadata_keys,
+                          excluded_llm_metadata_keys=doc.excluded_llm_metadata_keys)
+                 for doc in disputed]
+        nodes.extend(IngestionPipeline(transformations=[Settings.embed_model]).run(
+            nodes=units, show_progress=show_progress))
     nodes.extend(preembedded_nodes)
     return nodes
 

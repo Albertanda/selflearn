@@ -781,6 +781,10 @@ export async function detectExamPointsAction(options: {
   subjectId: string;
   transcript: string;
   term?: string;
+  lectureId?: string;
+  rawRevision?: string;
+  cleanRevision?: string;
+  selectedBlockIds?: string[];
   setBusy?: (busy: boolean) => void;
   isCurrent?: () => boolean;
   onError: (message: string) => void;
@@ -795,8 +799,16 @@ export async function detectExamPointsAction(options: {
         {
           method: "POST",
           body: buildFormData({
-            transcript: options.transcript,
+            transcript: options.lectureId ? (options.transcript || "source-bound") : options.transcript,
             term: options.term ?? "",
+            ...(options.lectureId ? {
+              lecture_id: options.lectureId,
+              raw_revision: options.rawRevision ?? "",
+              clean_revision: options.cleanRevision ?? "",
+              ...(options.selectedBlockIds === undefined ? {} : {
+                selected_block_ids: JSON.stringify(options.selectedBlockIds),
+              }),
+            } : {}),
           }),
         },
       );

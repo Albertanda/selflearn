@@ -37,6 +37,12 @@ function catalog(): Catalog {
       imagegen: { active_profile_id: null, active_model_id: null, profiles: [] },
       videogen: { active_profile_id: null, active_model_id: null, profiles: [] },
       vision: { active_profile_id: null, active_model_id: null, profiles: [] },
+      rerank: {
+        enabled: false,
+        active_profile_id: null,
+        active_model_id: null,
+        profiles: [],
+      },
     },
   };
 }

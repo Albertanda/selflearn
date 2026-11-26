@@ -11,7 +11,6 @@ import secrets
 import tempfile
 import threading
 from typing import Any
-from uuid import uuid4
 
 from deeptutor.services.path_service import get_path_service
 
@@ -39,6 +38,24 @@ class CatalogRevisionConflict(RuntimeError):
     def __init__(self, current_revision: str):
         super().__init__("The saved model catalog changed. Reload and try again.")
         self.current_revision = current_revision
+
+
+class InvalidCatalogError(RuntimeError):
+    """An existing catalog cannot safely be used as the basis for a write."""
+
+
+def _valid_catalog_structure(value: Any) -> bool:
+    if not isinstance(value, dict) or not isinstance(value.get("services", {}), dict):
+        return False
+    for service in value.get("services", {}).values():
+        if not isinstance(service, dict) or not isinstance(service.get("profiles", []), list):
+            return False
+        for profile in service.get("profiles", []):
+            if not isinstance(profile, dict) or not isinstance(profile.get("models", []), list):
+                return False
+            if any(not isinstance(model, dict) for model in profile.get("models", [])):
+                return False
+    return True
 
 
 def catalog_revision(catalog: dict[str, Any]) -> str:
@@ -151,6 +168,16 @@ def _search_shell() -> dict[str, Any]:
     }
 
 
+def _rerank_shell() -> dict[str, Any]:
+    """Optional service: no active profile/model and explicitly disabled."""
+    return {
+        "enabled": False,
+        "active_profile_id": None,
+        "active_model_id": None,
+        "profiles": [],
+    }
+
+
 def _default_catalog() -> dict[str, Any]:
     return {
         "version": 1,
@@ -163,6 +190,7 @@ def _default_catalog() -> dict[str, Any]:
             "imagegen": _service_shell(),
             "videogen": _service_shell(),
             "vision": _service_shell(),
+            "rerank": _rerank_shell(),
         },
     }
 
@@ -183,22 +211,38 @@ class ModelCatalogService:
         return cls._instances[key]
 
     def load(self) -> dict[str, Any]:
+        """Project the saved catalog without writing defaults back.
+
+        The previous implementation added missing service shells and then
+        ``save``d the merged catalog from a GET. Adding an optional service (or
+        normalizing an old file) must not rewrite the user's real catalog.
+        ``save``/``update_checked`` remain the only persistence boundaries.
+        """
         loaded = self._read_existing_catalog()
         if loaded:
             catalog = _default_catalog()
             catalog.update({k: v for k, v in loaded.items() if k != "services"})
             catalog["services"].update(loaded.get("services", {}))
-            merged_defaults = catalog != loaded
-            before = deepcopy(catalog)
             self._normalize(catalog)
-            if merged_defaults or catalog != before:
-                self.save(catalog)
             return catalog
 
+        # A missing/corrupt file projects safe in-memory defaults. It is not
+        # turned into a persisted empty catalog by a plain read.
         catalog = _default_catalog()
         self._normalize(catalog)
-        self.save(catalog)
         return catalog
+
+    def ensure(self) -> dict[str, Any]:
+        """Create a missing catalog for startup, never rewrite an existing one.
+
+        Read paths call ``load`` and are strictly non-persistent.  Startup may
+        materialize the first-run defaults, but an existing (including
+        corrupt) file is left byte-for-byte untouched.
+        """
+        with self._lock:
+            if self.path.exists():
+                return self.load()
+            return self.save(self.load())
 
     def _read_existing_catalog(self) -> dict[str, Any]:
         if not self.path.exists() or self.path.stat().st_size == 0:
@@ -207,10 +251,23 @@ class ModelCatalogService:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
             return {}
-        return loaded if isinstance(loaded, dict) else {}
+        return loaded if _valid_catalog_structure(loaded) else {}
+
+    def _require_writable_existing(self) -> None:
+        if not self.path.exists():
+            return
+        try:
+            value = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise InvalidCatalogError("The saved model catalog is invalid; it was not overwritten.") from None
+        if not _valid_catalog_structure(value):
+            raise InvalidCatalogError("The saved model catalog is invalid; it was not overwritten.")
 
     def save(self, catalog: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            # Probe persistence also calls save directly, outside update/apply.
+            # Never replace a corrupt existing catalog with a read projection.
+            self._require_writable_existing()
             normalized = deepcopy(catalog)
             self._normalize(normalized)
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +290,7 @@ class ModelCatalogService:
 
     def update(self, mutator: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
         with self._lock:
+            self._require_writable_existing()
             catalog = self.load()
             mutator(catalog)
             return self.save(catalog)
@@ -253,6 +311,7 @@ class ModelCatalogService:
         """
 
         with self._lock:
+            self._require_writable_existing()
             current = self.load()
             if expected_revision is not None:
                 current_revision = catalog_revision(current)
@@ -267,7 +326,9 @@ class ModelCatalogService:
             return self.save(proposed)
 
     def apply(self, catalog: dict[str, Any] | None = None) -> dict[str, Any]:
-        current = self.save(catalog or self.load())
+        with self._lock:
+            self._require_writable_existing()
+            current = self.save(catalog or self.load())
         return {"catalog_path": str(self.path), "services": list(current.get("services", {}))}
 
     def _normalize(self, catalog: dict[str, Any]) -> bool:
@@ -281,6 +342,7 @@ class ModelCatalogService:
         services.setdefault("imagegen", _service_shell())
         services.setdefault("videogen", _service_shell())
         services.setdefault("vision", _service_shell())
+        services.setdefault("rerank", _rerank_shell())
         for service_name in (
             "llm",
             "embedding",
@@ -290,11 +352,14 @@ class ModelCatalogService:
             "imagegen",
             "videogen",
             "vision",
+            "rerank",
         ):
             service = services[service_name]
+            if service_name == "rerank":
+                service["enabled"] = service.get("enabled") is True
             profiles = service.setdefault("profiles", [])
-            for profile in profiles:
-                profile.setdefault("id", f"{service_name}-profile-{uuid4().hex[:8]}")
+            for profile_index, profile in enumerate(profiles):
+                profile.setdefault("id", f"{service_name}-profile-{profile_index + 1:02d}")
                 profile.setdefault("name", "Untitled Profile")
                 profile.setdefault("api_version", "")
                 profile.setdefault("base_url", "")
@@ -303,6 +368,16 @@ class ModelCatalogService:
                     profile.setdefault("provider", "brave")
                     profile.setdefault("proxy", "")
                     profile["models"] = []
+                elif service_name == "rerank":
+                    # The protocol is explicit on every profile. There is no
+                    # OpenAI-compatible default and no implicit active model.
+                    profile.setdefault("binding", "")
+                    profile.setdefault("extra_headers", {})
+                    models = profile.setdefault("models", [])
+                    for model_index, model in enumerate(models):
+                        model.setdefault("id", f"{service_name}-model-{profile_index + 1:02d}-{model_index + 1:02d}")
+                        model.setdefault("name", model.get("model") or "Untitled Model")
+                        model.setdefault("model", "")
                 else:
                     profile.setdefault("binding", "openai")
                     profile.setdefault("extra_headers", {})
@@ -324,8 +399,8 @@ class ModelCatalogService:
                             changed = True
                     else:
                         models = profile.setdefault("models", [])
-                    for model in models:
-                        model.setdefault("id", f"{service_name}-model-{uuid4().hex[:8]}")
+                    for model_index, model in enumerate(models):
+                        model.setdefault("id", f"{service_name}-model-{profile_index + 1:02d}-{model_index + 1:02d}")
                         model.setdefault("name", model.get("model") or "Untitled Model")
                         model.setdefault("model", "")
                         if service_name == "embedding":
@@ -341,7 +416,7 @@ class ModelCatalogService:
                             # Provider/model-specific free-form voice string
                             # (e.g. "alloy", "autumn", "model:voice").
                             model.setdefault("voice", "")
-                            model.setdefault("response_format", "mp3")
+                            model.setdefault("response_format", "wav" if profile.get("binding") == "deepseek" else "mp3")
                         elif service_name == "imagegen":
                             # Generation knobs; empty → provider default.
                             model.setdefault("size", "")
@@ -353,7 +428,7 @@ class ModelCatalogService:
                             model.setdefault("duration", "")
                             model.setdefault("resolution", "")
             profile_ids = {profile.get("id") for profile in profiles}
-            if profiles and service.get("active_profile_id") not in profile_ids:
+            if service_name != "rerank" and profiles and service.get("active_profile_id") not in profile_ids:
                 service["active_profile_id"] = profiles[0]["id"]
                 changed = True
             if service_name in {
@@ -382,6 +457,10 @@ class ModelCatalogService:
             if profile.get("id") == active_id:
                 return profile
         profiles = service.get("profiles", [])
+        # Rerank is optional and has no default model. A saved profile without
+        # an explicit active reference must not become active by fallback.
+        if service_name == "rerank":
+            return None
         return profiles[0] if profiles else None
 
     def get_active_model(self, catalog: dict[str, Any], service_name: str) -> dict[str, Any] | None:
@@ -396,6 +475,8 @@ class ModelCatalogService:
             if model.get("id") == active_model_id:
                 return model
         models = profile.get("models", [])
+        if service_name == "rerank":
+            return None
         return models[0] if models else None
 
 

@@ -36,6 +36,7 @@ from deeptutor.services.asr.contracts import (
     CHUNK_SAMPLE_RATE,
     CHUNK_SUCCESS,
     MAX_BATCH_BYTES,
+    MAX_CHUNK_SECONDS,
     MAX_FILE_BYTES,
     MAX_FILES,
     MAX_TOTAL_DURATION_MS,
@@ -43,6 +44,7 @@ from deeptutor.services.asr.contracts import (
     JobError,
     JobView,
     config_fingerprint,
+    media_chunk_cap,
     progress_defaults,
     project_job,
     request_id_job_id,
@@ -492,7 +494,7 @@ class AsrJobService:
                 job_id,
                 lambda current: self._running_manifest(current, phase="probing", status="running"),
             )
-            await self._probe_and_plan(job_id)
+            await self._probe_and_plan(job_id, config)
             await self._transcribe(job_id, config)
             await self._publish(job_id, config)
         except _JobCancelled:
@@ -597,7 +599,7 @@ class AsrJobService:
         return bool(manifest.get("cancel_requested"))
 
     # -- probe and plan -------------------------------------------------------
-    async def _probe_and_plan(self, job_id: str) -> None:
+    async def _probe_and_plan(self, job_id: str, config: STTConfig) -> None:
         directory = job_store.job_dir(self.subject_id, job_id)
         manifest = job_store.read_manifest(self.subject_id, job_id)
         tools = self._tools or media.resolve_tools()
@@ -649,9 +651,16 @@ class AsrJobService:
         manifest = job_store.read_manifest(self.subject_id, job_id)
         if not manifest.get("chunks"):
             planned: list[dict[str, Any]] = []
+            # Respect the frozen provider's duration limit before the first
+            # request, rather than relying on rejection and reactive splitting.
+            max_seconds = min(MAX_CHUNK_SECONDS, media_chunk_cap(config)[1])
+            plan_options = (
+                {"max_chunk_seconds": max_seconds}
+                if max_seconds < MAX_CHUNK_SECONDS else {}
+            )
             for index, probe in enumerate(probes):
                 chunks = await media.plan_chunks(
-                    probe, file_index=index, tools=tools
+                    probe, file_index=index, tools=tools, **plan_options
                 )
                 planned.extend(
                     {
@@ -904,6 +913,7 @@ class AsrJobService:
             )
             raise asr_error(AsrErrorCode.ASR_INVALID_STATE)
         transcripts: list[dict[str, str]] = []
+        chunk_maps: list[list[dict[str, Any]]] = []
         for index, row in enumerate(manifest.get("files") or []):
             own = [item for item in chunks if int(item.get("file_index") or 0) == index]
             own.sort(key=lambda item: int(item.get("chunk_index") or 0))
@@ -915,24 +925,53 @@ class AsrJobService:
             if cursor != int(row.get("total_samples") or 0):
                 raise subject_error(ErrorCode.STORAGE_CORRUPT)
             texts: list[str] = []
+            # This is deliberately a *chunk* map: the provider never returned
+            # sentence timestamps, and merging text must not invent them.
+            time_chunks: list[dict[str, Any]] = []
+            text_cursor = 0
             for item in own:
                 text = job_store.read_chunk_text(directory, str(item.get("text_path") or ""))
                 if _sha256_bytes(text.encode("utf-8")) != item.get("text_sha256"):
                     raise subject_error(ErrorCode.STORAGE_CORRUPT)
-                if text.strip():
-                    texts.append(text.strip())
+                stripped = text.strip()
+                if stripped:
+                    if texts:
+                        text_cursor += 1
+                    start = text_cursor
+                    text_cursor += len(stripped)
+                    time_chunks.append(
+                        {
+                            "start_char": start,
+                            "end_char": text_cursor,
+                            "start_ms": int(item["start_sample"]) * 1000 // 16_000,
+                            "end_ms": int(item["end_sample"]) * 1000 // 16_000,
+                            "accuracy": "chunk",
+                        }
+                    )
+                    texts.append(stripped)
+            merged = "\n".join(texts)
+            for entry in time_chunks:
+                if not (
+                    isinstance(entry.get("start_char"), int)
+                    and isinstance(entry.get("end_char"), int)
+                    and 0 <= entry["start_char"] < entry["end_char"] <= len(merged)
+                ):
+                    time_chunks = []
+                    break
             transcripts.append(
                 {
                     "file": str(row.get("name") or ""),
-                    "text": "\n".join(texts),
+                    "text": merged,
                     "model": str(manifest.get("provider_model") or ""),
                 }
             )
+            chunk_maps.append(time_chunks)
         payload = {
             "operation": "transcribe",
             "job_id": job_id,
             "files": [str(row.get("name") or "") for row in manifest.get("files") or []],
             "transcripts": transcripts,
+            "chunk_maps": chunk_maps,
             "message": f"ASR 转写完成（{len(transcripts)} 个文件）",
         }
         return payload, transcripts, manifest

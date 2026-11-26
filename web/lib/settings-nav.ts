@@ -13,6 +13,7 @@ import {
   FileScan,
   Image as ImageIcon,
   Library,
+  ListFilter,
   MessagesSquare,
   Mic,
   Network,
@@ -114,6 +115,19 @@ const MODEL_CHILDREN: SettingsLeaf[] = [
     icon: Database,
     tile: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
     service: "embedding",
+  },
+  {
+    key: "rerank",
+    href: "/settings/rerank",
+    label: { zh: "重排（可选）", en: "Rerank (optional)" },
+    blurb: {
+      zh: "可选的结果重排服务；默认关闭，失败不影响基础检索。",
+      en: "Optional result reranking; off by default, with safe fallback to base retrieval.",
+    },
+    icon: ListFilter,
+    tile: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+    service: "rerank",
+    adminOnly: true,
   },
   {
     key: "search",

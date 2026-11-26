@@ -10,7 +10,7 @@
  * It does not alter `web/playwright.config.ts`, production settings, the real
  * `data/` trees, or `web/.next*`.
  */
-import { defineConfig, devices } from "@playwright/test";
+import { chromium, defineConfig, devices } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -41,8 +41,10 @@ if (fs.existsSync(path.join(STAGE, "report.json")) || fs.existsSync(path.join(ST
 }
 const RUN_LABEL = process.env.S15_RUN_LABEL || "good";
 if (!/^[a-zA-Z0-9_-]{1,48}$/.test(RUN_LABEL)) throw new Error("Invalid S15_RUN_LABEL");
-const TEST_MATCH = process.env.S15_TEST_MATCH || "phase1.spec.ts";
-if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(TEST_MATCH)) throw new Error("Invalid S15_TEST_MATCH");
+const TEST_MATCH = (process.env.S15_TEST_MATCH || "phase1.spec.ts").split(",");
+if (TEST_MATCH.length > 8 || TEST_MATCH.some(name => !/^[a-zA-Z0-9_.-]{1,80}$/.test(name))) {
+  throw new Error("Invalid S15_TEST_MATCH");
+}
 const ASR_DELAY_MS = Number(process.env.S15_ASR_DELAY_MS || "0");
 if (!Number.isInteger(ASR_DELAY_MS) || ASR_DELAY_MS < 0 || ASR_DELAY_MS > 180_000) {
   throw new Error("Invalid S15_ASR_DELAY_MS");
@@ -150,10 +152,12 @@ finally:
   return JSON.parse(execFileSync(path.join(REPO, ".venv", "bin", "python"), ["-c", script], { encoding: "utf-8" }));
 }
 
-// Reuse the pre-existing Chromium system-library bundle on this host. This
-// is not an install or upgrade: it only puts already-present runtime libraries
-// on the loader path for the existing browser binary.
-const NATIVE_LIBS = "/home/albert/.cache/novel-writer-ui-test/native/root/usr/lib/x86_64-linux-gnu";
+// Resolve the installed browser before isolating HOME for the test services.
+const browserExecutable = process.env.S15_CHROMIUM || chromium.executablePath();
+process.env.S15_CHROMIUM = browserExecutable;
+const NATIVE_LIBS = process.env.S15_NATIVE_LIBS || path.join(
+  os.homedir(), ".cache", "novel-writer-ui-test", "native", "root", "usr", "lib", "x86_64-linux-gnu",
+);
 for (const key of Object.keys(process.env)) {
   if ((/API_KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|AUTH_FILE/i.test(key) && !key.startsWith("S15_BOOTSTRAP_"))
       || /^(OPENAI_|ANTHROPIC_|CODEBUDDY_|DEEPTUTOR_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NODE_OPTIONS$|PYTHONPATH$|PYTEST_|CODEX_HOME$|CLAUDE_CONFIG_DIR$)/i.test(key)) delete process.env[key];
@@ -999,6 +1003,122 @@ function chatText(messages) {
     return labelled("FINISH", JSON.stringify({question:"E2E-QUIZ-"+number+": What is 1 + 1?",correct_answer:"2",explanation:"Adding one and one gives two.",question_type:"short_answer"}));
   }
   if (/Exploration Agent for a tutor-style quiz generator/.test(allSystem)) return labelled("FINISH", "E2E-QUIZ-READY: I will prepare three isolated fixture questions.");
+  if (/Read only the supplied original image/.test(lastUser) || /strict document-transcription engine/.test(allSystem)) {
+    return "E2E QUALITY PAGE " + ((lastUser.match(/page=(\d+)/) || ["", "1"])[1]) + "\nOriginal body text for quality review.";
+  }
+  if (/Compare the EXACT candidate transcription/.test(lastUser)) {
+    const identity = (lastUser.match(/\{[\s\S]*?"reviewed_regions"[\s\S]*?\}/) || [""])[0];
+    try {
+      const parsed = JSON.parse(identity);
+      return JSON.stringify({
+        review_id: parsed.review_id || "vr_e2e", candidate_id: parsed.candidate_id,
+        candidate_text_sha256: parsed.candidate_text_sha256, inventory_digest: parsed.inventory_digest,
+        image_refs: parsed.image_refs, reviewed_regions: parsed.reviewed_regions,
+        coverage_result: "partial", fidelity_result: "mismatch", issues: [],
+      });
+    } catch {
+      return JSON.stringify({review_id: "vr_e2e", candidate_id: "invalid",
+        candidate_text_sha256: "0".repeat(64), inventory_digest: "0".repeat(64),
+        image_refs: [], reviewed_regions: [], coverage_result: "unknown",
+        fidelity_result: "unchecked", issues: []});
+    }
+  }
+  if (/faithful (?:mathematics exercise|academic document) transcriber/.test(allSystem)) {
+    return [
+      "例 1 PDE-FIX-OCR-Q1 求 u_t=u_xx，其中 x∈[0,1]，初值为 u(0,x)=f(x)。",
+      "请保留全部条件、否定与公式结构，不要补写答案。",
+      ...Array.from({length: 48}, (_, i) => "辅助条件 line " + (i + 1) + ": preserve this text exactly."),
+    ].join("\n");
+  }
+  if (/STUDY_EXTRACT_V[12]/.test(allSystem)) {
+    const at = lastUser.lastIndexOf("SOURCE_BLOCKS_JSON");
+    if (at < 0) return JSON.stringify({concepts: [], questions: [], relations: [], exam_signals: []});
+    const start = lastUser.indexOf("[", at);
+    let blocks = [];
+    try { blocks = JSON.parse(lastUser.slice(start).trim()); } catch { blocks = []; }
+    const concepts = [];
+    for (const block of blocks) {
+      const text = String(block.text || "");
+      if (text.includes("知识点：")) {
+        const name = text.split("知识点：").slice(1).join("知识点：").trim();
+        if (name && !concepts.some((row) => row.name === name)) {
+          concepts.push({name, quote: text, block_id: block.id, aliases: [name]});
+        }
+      }
+    }
+    const questions = [];
+    blocks.forEach((block, index) => {
+      const text = String(block.text || "");
+      if (!/^例\s*\d/.test(text)) return;
+      const refs = [{block_id: block.id, quote: text}];
+      let questionText = text;
+      const following = blocks[index + 1];
+      if (following && String(following.text || "").startsWith("（续）")) {
+        questionText += "\n" + String(following.text);
+        refs.push({block_id: following.id, quote: String(following.text)});
+      }
+      questions.push({
+        number: text.split(/\s+/, 1)[0],
+        text: questionText,
+        source_refs: refs,
+        concept_names: concepts.map((row) => row.name),
+        question_type: "计算/证明题",
+        source_answer: null,
+        source_analysis: null,
+        extraction_status: text.includes("INCOMPLETE") ? "incomplete" : "complete",
+      });
+    });
+    const signals = [];
+    for (const block of blocks) {
+      const text = String(block.text || "");
+      if (text.includes("考不考")) continue;
+      if (text.includes("必考")) signals.push({claim: "required", quote: text, block_id: block.id, term: "2026秋", exam_year: null, concept_names: concepts.map((row) => row.name)});
+      if (text.includes("不考")) signals.push({claim: "excluded", quote: text, block_id: block.id, term: "2026秋", exam_year: null, concept_names: concepts.map((row) => row.name)});
+    }
+    const relations = questions.length >= 2
+      ? [{from_question: 0, to_question: 1, predicate: "similar_to"}]
+      : [];
+    return JSON.stringify({concepts, questions, relations, exam_signals: signals});
+  }
+  if (lastUser.startsWith("CLASSROOM_SIGNALS_V5")) {
+    const data = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
+    const points = [];
+    for (const block of data.TARGET_BLOCKS || []) {
+      const text = String(block.text || "");
+      const kinds = [];
+      if (/去年|往年/.test(text) && /考/.test(text)) kinds.push("past_exam_recollection");
+      if (/不考|不会考|不用重点看/.test(text)) kinds.push("excluded_exam");
+      if (/可能考/.test(text)) kinds.push("possible_exam");
+      if (/必考/.test(text) && !/不考|可能|去年/.test(text)) kinds.push("explicit_exam");
+      if (/重点|重要/.test(text) && !/不考|不用重点看/.test(text)) kinds.push("emphasis");
+      for (const signal_kind of kinds) points.push({topic: "课堂主题", content: text, signal_kind,
+        evidence: [{block_id: block.id, quote: text}], year_basis: null});
+    }
+    return JSON.stringify({points});
+  }
+  if (/LECTURE_CLEAN_V1/.test(allSystem)) {
+    const marker = "DECIDE_BLOCKS_JSON:";
+    const at = lastUser.lastIndexOf(marker);
+    if (at < 0) return JSON.stringify({decisions: []});
+    const body = lastUser.slice(at + marker.length).trim();
+    const blocks = JSON.parse(body);
+    const decisions = blocks.map((block) => {
+      const text = String(block.text || "");
+      if (/电话|闲聊|噪音|喂|晚点|静音/.test(text)) {
+        return {block_id: block.id, decision: "drop", reason: "irrelevant", speaker_hint: "unknown"};
+      }
+      if (/^学生|说话人|是不是考|考不考/.test(text)) {
+        return {block_id: block.id, decision: "review", reason: "speaker_uncertain", speaker_hint: "unknown"};
+      }
+      return {
+        block_id: block.id,
+        decision: "keep",
+        reason: /必考|重点|不考|考过/.test(text) ? "exam_signal" : "teaching",
+        speaker_hint: "teacher",
+      };
+    });
+    return JSON.stringify({decisions});
+  }
   if (/考点|课堂讲课转写/.test(allSystem) || /"points"/.test(lastUser)) {
     const transcript = lastUser.replace(/^[\s\S]*?转写[:：]\s*/, "").trim();
     const evidence = "这个知识点很重要，大家一定要重视起来。";
@@ -1015,11 +1135,26 @@ function chatText(messages) {
   const retrieved = [...new Set(seed.match(/E2E-[ABG]-ONLY-[a-z0-9]+/g) || [])];
   return "E2E-ANSWER:" + marker + (retrieved.length ? " GROUNDED:" + retrieved.join(",") : "");
 }
+function visualPage(messages) {
+  try {
+    const match = JSON.stringify(messages || []).match(/DOC-VISUAL-TRANSCRIPT page=(\d+)/);
+    return match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+function visualTranscript(page) {
+  return "E2E VISUAL PAGE " + page + " $u_t + u u_x - a u_{xx} = 0$";
+}
+let visualDelayMs = 0;
 let discoveryFail = false;
 let discoveryDelayA = 0;
+let embeddingFailures = 0;
 const discoveryCounts = {};
 const requestLog = [];
 const directoryLog = [];
+const embeddingLog = [];
+const rerankLog = [];
 function r2Directory(pathname) {
   if (pathname === "/r2/deepseek/v1/models") {
     return { object: "list", data: [
@@ -1173,6 +1308,21 @@ http.createServer((req, res) => {
     const url = req.url || "";
     log({ method: req.method, url, bytes: raw.length, at: new Date().toISOString() });
     const pathname = url.split("?")[0];
+    if (req.method === "GET" && pathname === "/sl07/stats") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ requests: rerankLog }));
+      return;
+    }
+    if (req.method === "POST" && ["/sl07/rerank", "/sl07/rerank-fail"].includes(pathname)) {
+      let body = {};
+      try { body = JSON.parse(raw.toString("utf8")); } catch {}
+      rerankLog.push({ pathname, query: body.query, documents: body.documents });
+      res.writeHead(pathname.endsWith("-fail") ? 429 : 200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(pathname.endsWith("-fail")
+        ? { error: "synthetic rate limit" }
+        : { results: [{ index: 0, relevance_score: 0.9 }, { index: 1, relevance_score: 0.5 }] }));
+      return;
+    }
     if (req.method === "POST" && pathname.endsWith("/chat/completions")) {
       let parsedBody = {};
       try { parsedBody = JSON.parse(raw.toString("utf8")); } catch {}
@@ -1187,13 +1337,20 @@ http.createServer((req, res) => {
         enable_thinking: parsedBody.enable_thinking ?? null,
         thinking_budget: parsedBody.thinking_budget ?? null,
         temperature: parsedBody.temperature ?? null,
+        image_parts: Array.isArray(parsedBody.messages)
+          ? parsedBody.messages.reduce((count, message) => count + (Array.isArray(message.content)
+            ? message.content.filter(part => part && ["image_url", "input_image", "image"].includes(part.type)).length
+            : 0), 0)
+          : 0,
+        visual_page: visualPage(parsedBody.messages),
         authorization_present: Boolean(req.headers.authorization),
         authorization_fingerprint: req.headers.authorization
           ? crypto.createHash("sha256").update(req.headers.authorization).digest("hex").slice(0, 12)
           : null,
         at: new Date().toISOString(),
       });
-      if (requestLog.length > 100) requestLog.shift();
+      // Metadata only: retain enough entries to audit the 260-page repair gate.
+      if (requestLog.length > 1024) requestLog.shift();
     }
     if (pathname === "/md/control") {
       const parsed = new URL(url, "http://127.0.0.1");
@@ -1206,6 +1363,13 @@ http.createServer((req, res) => {
       res.end(JSON.stringify({ ok: true, fail: discoveryFail, delay_a: discoveryDelayA }));
       return;
     }
+    if (pathname === "/md/visual-delay") {
+      const parsed = new URL(url, "http://127.0.0.1");
+      visualDelayMs = Math.max(0, Math.min(30_000, Number(parsed.searchParams.get("ms") || "0") || 0));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, delay_ms: visualDelayMs }));
+      return;
+    }
     if (pathname === "/md/stats") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ counts: discoveryCounts, fail: discoveryFail, delay_a: discoveryDelayA }));
@@ -1214,6 +1378,11 @@ http.createServer((req, res) => {
     if (pathname === "/md/requests") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ requests: requestLog, directory_requests: directoryLog }));
+      return;
+    }
+    if (pathname === "/md/embeddings") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ embeddings: embeddingLog }));
       return;
     }
     if (req.method === "GET" && pathname.startsWith("/r3/")) {
@@ -1295,10 +1464,26 @@ http.createServer((req, res) => {
       else send();
       return;
     }
+    if (req.method === "POST" && pathname === "/control/embedding-fail") {
+      let body = {};
+      try { body = JSON.parse(raw.toString("utf8")); } catch {}
+      embeddingFailures = Math.max(0, Math.min(1000, Number(body.times ?? 0) || 0));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, failures: embeddingFailures }));
+      return;
+    }
     if (req.method === "POST" && url.endsWith("/embeddings")) {
+      if (embeddingFailures > 0) {
+        embeddingFailures -= 1;
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "injected embedding failure" } }));
+        return;
+      }
       let body = {};
       try { body = JSON.parse(raw.toString("utf8")); } catch {}
       const inputs = Array.isArray(body.input) ? body.input : [body.input ?? ""];
+      embeddingLog.push({ inputs: inputs.slice(0, 20).map((item) => String(item).slice(0, 4000)), at: new Date().toISOString() });
+      if (embeddingLog.length > 50) embeddingLog.shift();
       const data = inputs.map((item, index) => ({ object: "embedding", index, embedding: vector(item) }));
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ object: "list", data, model: body.model || "s15-fake-embedding", usage: { prompt_tokens: 1, total_tokens: 1 } }));
@@ -1368,9 +1553,14 @@ http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(raw.toString("utf8")); } catch {}
       const model = body.model || "s15-fake-chat";
-      const text = chatText(Array.isArray(body.messages) ? body.messages : []);
-      if (body.stream) streamCompletion(res, text, model);
-      else { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(completionBody(text, model))); }
+      const page = visualPage(Array.isArray(body.messages) ? body.messages : []);
+      const text = page ? visualTranscript(page) : chatText(Array.isArray(body.messages) ? body.messages : []);
+      const send = () => {
+        if (body.stream) streamCompletion(res, text, model);
+        else { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(completionBody(text, model))); }
+      };
+      if (page && visualDelayMs > 0) setTimeout(send, visualDelayMs);
+      else send();
       return;
     }
     if (url === "/health") { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: true })); return; }
@@ -1599,7 +1789,7 @@ const state = {
   real_next_mtime: realNextMtime,
   real_next_deeptutor_mtime: realNextDeptutorMtime,
   data_before_sha256: fs.existsSync(path.join(STAGE, "data_before.json")) ? hashFile(path.join(STAGE, "data_before.json")) : null,
-  browser_executable: process.env.S15_CHROMIUM || "/home/albert/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+  browser_executable: browserExecutable,
   browser_native_libs: NATIVE_LIBS,
   browser_font_config: FONT_CONFIG,
   python: path.join(REPO, ".venv", "bin", "python"),
@@ -1659,7 +1849,10 @@ for name in ('next','backend','model'):
     await new Promise(resolve=>setTimeout(resolve,100));
   }while(Date.now()<deadline);
   if(!Object.values(ports).every(Boolean))throw new Error('S15 owned service port remains open');
-  fs.rmSync(root,{recursive:true,force:true});
+  // Closed service ports can precede a last cache-directory rename by a few
+  // milliseconds. Retry Node's supported transient filesystem errors only;
+  // keep failure visible if the owned root still cannot be removed.
+  fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
   fs.writeFileSync(path.join(process.env.S15_EVIDENCE_DIR,'cleanup.json'),JSON.stringify({
     ok:!fs.existsSync(root),ports_closed:ports,temporary_roots_removed:!fs.existsSync(root),
     removed_roots:[root],pid_birth_identity_checked:true,
@@ -1694,7 +1887,7 @@ export default defineConfig({
     acceptDownloads: true,
     serviceWorkers: "block",
     launchOptions: {
-      executablePath: process.env.S15_CHROMIUM || "/home/albert/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+      executablePath: browserExecutable,
     },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

@@ -73,6 +73,21 @@ async def rag_search(
     if not kb_name:
         raise ValueError("RAG requires an explicit kb_name.")
 
+    # A whole-subject lookup is a different trusted resource than a single KB.
+    # The sentinel is only meaningful with a server-resolved subject; a caller
+    # cannot turn it into a path, a global fallback or an internet search.
+    if kb_name == "__subject__":
+        if not subject_id:
+            raise subject_error(ErrorCode.INVALID_INPUT)
+        from deeptutor.subjects.learning import chat_context
+
+        return await asyncio.to_thread(
+            chat_context.subject_search_tool,
+            subject_id,
+            query,
+            mounted_refs=mounted_refs,
+        )
+
     scope: dict[str, Any] | None = None
     if kb_base_dir is None:
         from deeptutor.subjects import kb_scope

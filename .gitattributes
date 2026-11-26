@@ -16,3 +16,6 @@ docker-compose.*.yml text eol=lf
 *.toml text eol=lf
 *.cfg text eol=lf
 *.ini text eol=lf
+
+# Preserve PDF streams and their byte-offset tables across platforms.
+*.pdf binary

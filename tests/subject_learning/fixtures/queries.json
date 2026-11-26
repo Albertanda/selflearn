@@ -1,0 +1,1677 @@
+{
+  "schema_version": 1,
+  "dataset_id": "sl01-multisubject-v1",
+  "version": "1.0.0",
+  "synthetic": true,
+  "license": "CC0-1.0",
+  "splits": {
+    "development": 48,
+    "frozen": 24
+  },
+  "freeze": {
+    "algorithm": "sha256-canonical-json-of-frozen-query-bodies",
+    "hash": "125b9cc00fd979572aac5aa62ed80e37e930b412bffe112c6c007da60ef9da36",
+    "query_ids": [
+      "q_sci_09",
+      "sci_frozen_cross",
+      "q_sci_11",
+      "q_sci_12",
+      "q_cs_09",
+      "q_cs_10",
+      "q_cs_11",
+      "q_cs_12",
+      "q_bus_09",
+      "q_bus_10",
+      "q_bus_11",
+      "q_bus_12",
+      "q_hum_09",
+      "q_hum_10",
+      "q_hum_11",
+      "q_hum_12",
+      "q_law_09",
+      "q_law_10",
+      "q_law_11",
+      "q_law_12",
+      "q_lang_09",
+      "q_lang_10",
+      "q_lang_11",
+      "q_lang_12"
+    ]
+  },
+  "queries": [
+    {
+      "query_id": "q_sci_01",
+      "discipline": "science",
+      "split": "development",
+      "intent": "exact",
+      "query": "Where does the text give v = sqrt(2gh) = 9.9 m/s and the unit?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_02",
+      "discipline": "science",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between speed and velocity.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b4"
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method",
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_03",
+      "discipline": "science",
+      "split": "development",
+      "intent": "question",
+      "query": "A block of mass 2.0 kg starts from rest at height h = 5.0 m on a frictionless ramp. Compute the speed at the bottom.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b1"
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question",
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_04",
+      "discipline": "science",
+      "split": "development",
+      "intent": "relation",
+      "query": "Connect the 3.0 kg cart friction example with the general unit and dimensional check.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b3"
+        },
+        {
+          "material_id": "mat_sci_supp",
+          "block_id": "sci-supp-b4"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_05",
+      "discipline": "science",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is entropy required in the 2026 science exam scope?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b2"
+        },
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_06",
+      "discipline": "science",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "What is the 2027 tuition fee for this science course?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_07",
+      "discipline": "science",
+      "split": "development",
+      "intent": "exam",
+      "query": "Was entropy on last year's science exam, and is it required this year?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_08",
+      "discipline": "science",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b3"
+        },
+        {
+          "material_id": "mat_sci_supp",
+          "block_id": "sci-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_09",
+      "discipline": "science",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find how equilibrium is used in this science subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b6"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b6"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "sci_frozen_cross",
+      "discipline": "science",
+      "split": "frozen",
+      "intent": "question",
+      "query": "A spring launches a block from a table; determine the landing distance using the supplied spring and height data.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_practice",
+          "block_id": "sci-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question",
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_11",
+      "discipline": "science",
+      "split": "frozen",
+      "intent": "question",
+      "query": "A satellite orbits Earth. Find its period.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_practice",
+          "block_id": "sci-prac-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_sci_12",
+      "discipline": "science",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "What does velocity add beyond speed, and which property must not be dropped?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b5"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b4"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_01",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "exact",
+      "query": "Which comparison preserves equal-key order, < or <=?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_02",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between a process and a thread.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b4"
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_03",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "question",
+      "query": "Write a function that returns a sorted copy without mutating the input list.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_04",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "relation",
+      "query": "How do the insertion-sort code and the comparison rule work together?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b2"
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_05",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is the old assembly question required in 2026?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b2"
+        },
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_06",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "What is the exact runtime on the user's unspecified GPU?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_07",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "exam",
+      "query": "Did the 2025 exam include assembly, and is it in the 2026 syllabus?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b2"
+        },
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_08",
+      "discipline": "computer",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b6"
+        },
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_09",
+      "discipline": "computer",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find the definition of bias used in this computer subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b7"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b6"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_10",
+      "discipline": "computer",
+      "split": "frozen",
+      "intent": "relation",
+      "query": "Connect the interface contract with the implementation behaviour.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b2"
+        },
+        {
+          "material_id": "mat_cs_practice",
+          "block_id": "cs-prac-b6"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_11",
+      "discipline": "computer",
+      "split": "frozen",
+      "intent": "question",
+      "query": "Implement the parser for the grammar and prove termination.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_practice",
+          "block_id": "cs-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_cs_12",
+      "discipline": "computer",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "What state does a thread keep for itself while sharing the process heap?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b5"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b4"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_01",
+      "discipline": "business",
+      "split": "development",
+      "intent": "exact",
+      "query": "What is Product A's 2025 gross margin and currency?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1"
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_02",
+      "discipline": "business",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between gross margin and operating margin.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b4"
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_03",
+      "discipline": "business",
+      "split": "development",
+      "intent": "question",
+      "query": "Compute Product B's gross margin using the 2025 table.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_04",
+      "discipline": "business",
+      "split": "development",
+      "intent": "relation",
+      "query": "Using the 2025 table, compute total gross margin and state the currency.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1"
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b2"
+        },
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_05",
+      "discipline": "business",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is the 2023 merger case required in 2026?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b2"
+        },
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_06",
+      "discipline": "business",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "What will revenue be in 2027?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_07",
+      "discipline": "business",
+      "split": "development",
+      "intent": "exam",
+      "query": "Did the 2025 exam ask about the 2024 merger, and is it examined in 2026?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b2"
+        },
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_08",
+      "discipline": "business",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b3"
+        },
+        {
+          "material_id": "mat_bus_supp",
+          "block_id": "bus-supp-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_09",
+      "discipline": "business",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find market equilibrium in this business subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b6"
+        },
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b4"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b6"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_10",
+      "discipline": "business",
+      "split": "frozen",
+      "intent": "relation",
+      "query": "Connect the 2025 table with the 万元-to-元 footnote and currency-year rule.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1"
+        },
+        {
+          "material_id": "mat_bus_supp",
+          "block_id": "bus-supp-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_11",
+      "discipline": "business",
+      "split": "frozen",
+      "intent": "question",
+      "query": "Using the table, compute net profit.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_bus_12",
+      "discipline": "business",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Which expenses does operating margin subtract that gross margin does not?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b5"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b4"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_01",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "exact",
+      "query": "What does Historian A argue about the 1919 settlement and the new republic?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_02",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between a treaty and an armistice.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b4"
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_03",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "question",
+      "query": "Compare two interpretations of the 1919 settlement using one primary source.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b3"
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question",
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_04",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "relation",
+      "query": "How does Primary source 3 support or limit Historian A's interpretation?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1"
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_05",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is the 1945 question required in the 2026 humanities exam?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b2"
+        },
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_06",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "What did the 1919 editorial's author personally think about the 2026 election?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_07",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "exam",
+      "query": "Was the 1945 settlement on the 2025 paper, and is it required in 2026?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b2"
+        },
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_08",
+      "discipline": "humanities",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b3"
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_09",
+      "discipline": "humanities",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find the discussion of bias in a historical source in this humanities subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b6"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b7"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_10",
+      "discipline": "humanities",
+      "split": "frozen",
+      "intent": "relation",
+      "query": "Connect Primary source 3 with the claim that it reflects one perspective.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1"
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_11",
+      "discipline": "humanities",
+      "split": "frozen",
+      "intent": "question",
+      "query": "Analyse the political cartoon.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_practice",
+          "block_id": "hum-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_hum_12",
+      "discipline": "humanities",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "What distinguishes an armistice from a binding peace treaty?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b5"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b4"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_01",
+      "discipline": "law",
+      "split": "development",
+      "intent": "exact",
+      "query": "What deadline does Article 7(1) of the 2024 Regulation set?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_02",
+      "discipline": "law",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between void and voidable.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b4"
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_03",
+      "discipline": "law",
+      "split": "development",
+      "intent": "question",
+      "query": "The authority issued late guidance; the applicant filed on day 15. Does the Article 7(2) exception apply?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2"
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_04",
+      "discipline": "law",
+      "split": "development",
+      "intent": "relation",
+      "query": "Connect the written-guidance exception with Case C-42's holding.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2"
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_05",
+      "discipline": "law",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is the 2023 Regulation required in the 2026 law exam?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b2"
+        },
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_06",
+      "discipline": "law",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "Will a court definitely rule in my favour on these facts?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_07",
+      "discipline": "law",
+      "split": "development",
+      "intent": "exam",
+      "query": "Did the 2025 paper test the 2023 Regulation, and what does 2026 test?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b2"
+        },
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_08",
+      "discipline": "law",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b3"
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_09",
+      "discipline": "law",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find the legal exception in Article 7 in this law subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2"
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b6"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b6"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_10",
+      "discipline": "law",
+      "split": "frozen",
+      "intent": "relation",
+      "query": "Connect the 2024 reliance condition with the 2023 version that lacked it.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2"
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_11",
+      "discipline": "law",
+      "split": "frozen",
+      "intent": "question",
+      "query": "Determine whether the exception applies.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_practice",
+          "block_id": "law-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_law_12",
+      "discipline": "law",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Which remedy follows because a voidable act remains valid until set aside?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b5"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b4"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_01",
+      "discipline": "language",
+      "split": "development",
+      "intent": "exact",
+      "query": "What does « déjà » mean and what time relation does it mark?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exact_locator"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_02",
+      "discipline": "language",
+      "split": "development",
+      "intent": "concept",
+      "query": "Explain the difference between « savoir » and « connaître ».",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b5"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "concept_method"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_03",
+      "discipline": "language",
+      "split": "development",
+      "intent": "question",
+      "query": "Translate « Elle a déjà fini, mais il travaille encore. » and explain both adverbs.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "complete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_04",
+      "discipline": "language",
+      "split": "development",
+      "intent": "relation",
+      "query": "Why do accents matter when distinguishing a and à?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b4"
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b1"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_material"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_05",
+      "discipline": "language",
+      "split": "development",
+      "intent": "exam",
+      "query": "Is the 2022 phonetics question required in the 2026 language exam?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b2"
+        },
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "exam_evidence"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_06",
+      "discipline": "language",
+      "split": "development",
+      "intent": "no_answer",
+      "query": "What is the only correct translation of every French sentence?",
+      "filters": {},
+      "relevant": [],
+      "excluded": [],
+      "expected_behavior": "no_answer",
+      "tags": [
+        "no_answer"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_07",
+      "discipline": "language",
+      "split": "development",
+      "intent": "exam",
+      "query": "Was the 2022 phonetics item on the 2025 exam, and is it in the 2026 scope?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b2"
+        },
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "last_year_not_this_year"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_08",
+      "discipline": "language",
+      "split": "development",
+      "intent": "exact",
+      "query": "Find Example 1 in Chapter 1 and Example 1 in Chapter 2.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b3"
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_number_different_chapter"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_09",
+      "discipline": "language",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "Find the grammatical exception in this language subject.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b6"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b6"
+        }
+      ],
+      "expected_behavior": "answer",
+      "tags": [
+        "same_name_different_subject"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_10",
+      "discipline": "language",
+      "split": "frozen",
+      "intent": "relation",
+      "query": "Connect encore in the dialogue with the 'still' or 'yet' translation choice.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b2"
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b3"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "answer",
+      "tags": [
+        "cross_page_file"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_11",
+      "discipline": "language",
+      "split": "frozen",
+      "intent": "question",
+      "query": "Translate the sentence and explain the register.",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_practice",
+          "block_id": "lang-prac-b2"
+        }
+      ],
+      "excluded": [],
+      "expected_behavior": "partial",
+      "tags": [
+        "incomplete_question"
+      ],
+      "notes": ""
+    },
+    {
+      "query_id": "q_lang_12",
+      "discipline": "language",
+      "split": "frozen",
+      "intent": "concept",
+      "query": "What does « encore » mean in context, and why is it not simply the opposite of déjà?",
+      "filters": {},
+      "relevant": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b2"
+        }
+      ],
+      "excluded": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b1"
+        }
+      ],
+      "expected_behavior": "disambiguate",
+      "tags": [
+        "semantic_similar_not_merge"
+      ],
+      "notes": ""
+    }
+  ]
+}

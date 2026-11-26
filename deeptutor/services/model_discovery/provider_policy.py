@@ -178,6 +178,8 @@ def adapter_for(
     """Resolve the directory protocol without changing the inference backend."""
 
     policy = policy_for(binding, service)
+    if policy and policy.name == "deepseek" and service in {"tts", "stt"}:
+        return "deepseek_tools"
     if policy is None:
         return "unsupported"
     if policy.managed:

@@ -36,6 +36,11 @@ import zipfile
 
 from defusedxml import ElementTree as DefusedElementTree
 
+from deeptutor.services.parsing.office_math import (
+    render_pptx_paragraph,
+    resolve_pptx_alternate_content,
+)
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -174,10 +179,16 @@ class DocxRich:
 
 @dataclass(frozen=True, slots=True)
 class PptxRich:
-    """Per-slide text with image markers, plus the slide images."""
+    """Per-slide text with image markers, plus the slide images.
+
+    ``slide_blocks`` keeps the exact per-paragraph lines and their order for the
+    public IR. ``slides`` remains the joined legacy projection, so existing
+    callers keep the same shape.
+    """
 
     slides: tuple[str, ...] = ()
     collection: ImageCollection = field(default_factory=ImageCollection)
+    slide_blocks: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,15 +410,25 @@ def extract_pptx_rich(data: bytes, *, budget: ImageBudget | None = None) -> Pptx
     except Exception:
         return _extract_pptx_rich_ooxml(data, budget=budget)
 
+    if any(_local_name(node.tag) == "AlternateContent" for slide in prs.slides for node in slide.element.iter()):
+        return _extract_pptx_rich_ooxml(data, budget=budget)
+
     budget = budget or ImageBudget()
     images: list[EmbeddedImage] = []
     slides: list[str] = []
+    slide_blocks: list[tuple[str, ...]] = []
     for slide in prs.slides:
         lines: list[str] = []
         _collect_shape_rich(slide.shapes, lines, budget, images)
-        slides.append("\n".join(line for line in lines if line))
+        kept = tuple(line for line in lines if line)
+        slide_blocks.append(kept)
+        slides.append("\n".join(kept))
 
-    return PptxRich(slides=tuple(slides), collection=_collection_from(budget, images))
+    return PptxRich(
+        slides=tuple(slides),
+        collection=_collection_from(budget, images),
+        slide_blocks=tuple(slide_blocks),
+    )
 
 
 def _collect_shape_rich(
@@ -441,14 +462,79 @@ def _collect_shape_rich(
 
         if getattr(shape, "has_table", False):
             for row in shape.table.rows:
-                cells = [cell.text.strip() for cell in row.cells]
-                line = "\t".join(cell for cell in cells if cell)
-                if line:
-                    lines.append(line)
+                cells: list[str] = []
+                for cell in row.cells:
+                    cell_lines = _shape_text_lines(cell)
+                    if cell_lines:
+                        cells.append("\n".join(cell_lines))
+                if cells:
+                    lines.append("\t".join(cells))
             continue
-        text = getattr(shape, "text", "")
-        if text and text.strip():
-            lines.append(text.strip())
+        text_lines = _shape_text_lines(shape)
+        if text_lines:
+            lines.extend(text_lines)
+        elif getattr(shape, "has_text_frame", False) is False:
+            text = getattr(shape, "text", "")
+            if text and text.strip():
+                lines.append(text.strip())
+
+
+def _shape_text_lines(shape: Any) -> list[str]:
+    """Per-paragraph text with OMML rendered as structure, never flattened."""
+    out: list[str] = []
+    text_frame = getattr(shape, "text_frame", None)
+    paragraphs = getattr(text_frame, "paragraphs", None)
+    if paragraphs is None:
+        return out
+    for paragraph in paragraphs:
+        xml = getattr(paragraph, "_p", None)
+        if xml is None:
+            text = getattr(paragraph, "text", "")
+            rendered = str(text or "").strip()
+        else:
+            rendered = render_pptx_paragraph(xml).text
+        if rendered.strip():
+            out.append(rendered.strip())
+    return out
+
+
+def _slide_blocks_from_ooxml_lines(lines: list[str]) -> tuple[str, ...]:
+    return tuple(line for line in lines if line)
+
+
+#: Public spelling for the document_extractor fallback and the text-only IR.
+shape_text_lines = _shape_text_lines
+
+
+def pptx_ordered_slide_names(archive: zipfile.ZipFile) -> list[str | None]:
+    """Follow presentation relationships, not lexicographic slideN order."""
+
+    try:
+        presentation = _parse_xml(archive.read("ppt/presentation.xml"))
+        rels = _parse_xml(archive.read("ppt/_rels/presentation.xml.rels"))
+        targets = {
+            node.get("Id"): str(node.get("Target") or "")
+            for node in rels
+            if node.get("Id") and node.get("TargetMode", "").lower() != "external"
+        }
+        ns = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+              "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+        names: list[str | None] = []
+        for node in presentation.findall(".//p:sldIdLst/p:sldId", ns):
+            rid = node.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+            target = targets.get(rid or "")
+            if not target:
+                names.append(None)
+                continue
+            if target.startswith("/"):
+                path = target.lstrip("/")
+            else:
+                path = posixpath.join("ppt", target)
+            path = posixpath.normpath(path)
+            names.append(path if path.startswith("ppt/") and path in archive.NameToInfo else None)
+        return names
+    except Exception:
+        return []
 
 
 def _extract_pptx_rich_ooxml(data: bytes, *, budget: ImageBudget | None = None) -> PptxRich:
@@ -456,52 +542,55 @@ def _extract_pptx_rich_ooxml(data: bytes, *, budget: ImageBudget | None = None) 
     budget = budget or ImageBudget()
     images: list[EmbeddedImage] = []
     slides: list[str] = []
+    slide_blocks: list[tuple[str, ...]] = []
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = set(zf.namelist())
-        slide_members = sorted(
+        slide_members = pptx_ordered_slide_names(zf) if "ppt/presentation.xml" in names else sorted(
             (name for name in names if _SLIDE_MEMBER_PATTERN.fullmatch(name)),
             key=_natural_slide_key,
         )
         for member in slide_members:
+            if member is None:
+                slides.append("")
+                slide_blocks.append(())
+                continue
             rel_targets = _office_rels(zf, _rels_for(member))
             lines: list[str] = []
             try:
-                root = _parse_xml(zf.read(member))
+                root = resolve_pptx_alternate_content(_parse_xml(zf.read(member)))
             except Exception:
                 slides.append("")
+                slide_blocks.append(())
                 continue
-            for node in root.iter():
-                if _local_name(node.tag) != "p":
-                    continue
-                text_parts: list[str] = []
-                markers: list[str] = []
-                seen_rids: set[str] = set()
-                for child in node.iter():
-                    name = _local_name(child.tag)
-                    if name == "t" and child.text:
-                        text_parts.append(child.text)
-                    elif name == "tab":
-                        text_parts.append("\t")
-                    elif name in {"br", "cr"}:
-                        text_parts.append("\n")
-                    elif name == "blip":
-                        rid = _blip_embed_rid(child)
-                        if not rid or rid in seen_rids:
-                            continue
-                        seen_rids.add(rid)
-                        image = _load_office_image(
-                            zf, names, rel_targets.get(rid, ""), budget, images
-                        )
-                        if image is not None:
-                            markers.append(build_marker(image))
-                paragraph = "".join(text_parts).strip()
-                if markers:
-                    paragraph = (paragraph + "\n" if paragraph else "") + "\n".join(markers)
-                if paragraph:
-                    lines.append(paragraph)
+            def image_marker(node):
+                rid = _blip_embed_rid(node)
+                image = _load_office_image(zf, names, rel_targets.get(rid, ""), budget, images) if rid else None
+                return build_marker(image) if image is not None else ""
+
+            def walk(node):
+                if _local_name(node.tag) == "p":
+                    paragraph = render_pptx_paragraph(node).text.strip()
+                    markers = [image_marker(child) for child in node.iter() if _local_name(child.tag) == "blip"]
+                    text = "\n".join([paragraph] + [marker for marker in markers if marker]).strip()
+                    if text:
+                        lines.append(text)
+                    return
+                if _local_name(node.tag) == "blip":
+                    marker = image_marker(node)
+                    if marker:
+                        lines.append(marker)
+                    return
+                for child in node:
+                    walk(child)
+            walk(root)
+            slide_blocks.append(_slide_blocks_from_ooxml_lines(lines))
             slides.append("\n".join(lines))
 
-    return PptxRich(slides=tuple(slides), collection=_collection_from(budget, images))
+    return PptxRich(
+        slides=tuple(slides),
+        collection=_collection_from(budget, images),
+        slide_blocks=tuple(slide_blocks),
+    )
 
 
 _SLIDE_MEMBER_PATTERN = re.compile(r"ppt/slides/slide\d+\.xml")
@@ -621,5 +710,6 @@ __all__ = [
     "reading_image_budget",
     "extract_docx_rich",
     "extract_pptx_rich",
+    "shape_text_lines",
     "extract_pdf_images",
 ]

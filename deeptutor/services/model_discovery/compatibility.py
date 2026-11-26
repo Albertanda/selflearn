@@ -922,6 +922,12 @@ def azure_model(
 
 
 def presets_for(service: str, adapter: str) -> tuple[PresetModel, ...]:
+    if adapter == "deepseek_tools" and service in {"tts", "stt"}:
+        return (PresetModel(
+            id="deepseek-tts" if service == "tts" else "deepseek-asr",
+            name="DeepSeek 语音合成" if service == "tts" else "DeepSeek 语音识别",
+            service=service, runtime_compatibility=RuntimeCompatibility.SUPPORTED,
+        ),)
     if adapter == "siliconflow":
         return SILICONFLOW_PRESETS.get(service, ())
     if adapter == "aliyun":

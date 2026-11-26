@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -42,7 +44,7 @@ export default function TextPreview({
   if (state.kind === "error") {
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-[var(--muted-foreground)]">
-        {state.message}
+        {localizeUiText(state.message, t)}
       </div>
     );
   }

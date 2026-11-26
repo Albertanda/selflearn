@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 import sys
@@ -148,10 +149,135 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"v1 memory migration failed: {e}")
 
-    yield
+    # SUB-R1 recovery: a worker cannot survive a process restart.  Mark only
+    # abandoned queued/running jobs interrupted; do not rerun any task or spend
+    # model budget.  The user's explicit retry creates a new attempt.
+    try:
+        from deeptutor.subjects.learning.course_tree import (
+            recover_all_visible_workspaces as recover_course_transactions,
+        )
+        from deeptutor.subjects.learning.publication_transactions import (
+            recover_all_visible_workspaces as recover_study_publications,
+        )
+        from deeptutor.subjects.workbench_jobs import recover_all_visible_workspaces
+        recovered_publications = await asyncio.to_thread(recover_study_publications)
+        if recovered_publications:
+            logger.info("Restored %s interrupted study publication(s)", recovered_publications)
+        recovered_courses = await asyncio.to_thread(recover_course_transactions)
+        if recovered_courses:
+            logger.info("Recovered %s course structure transaction(s)", recovered_courses)
+        recovered = await asyncio.to_thread(recover_all_visible_workspaces)
+        if recovered:
+            logger.info("Marked %s interrupted workbench job(s)", recovered)
+        from deeptutor.subjects.learning.budget_ledger import reconcile_all as reconcile_budgets
+
+        reconciled_budgets = await asyncio.to_thread(reconcile_budgets)
+        if reconciled_budgets:
+            logger.info("Reconciled %s budget ledger(s) at startup", reconciled_budgets)
+
+        # SUB-R3 durable dependency continuation: a retrieval job that
+        # completed before a crash leaves its explicit study build queued. The
+        # startup scan reads only persisted records, then schedules the bounded
+        # extraction worker on this event loop.
+        from deeptutor.subjects.study_index import (
+            recover_prepared_parents,
+            resumable_dependencies,
+            start_study_worker,
+        )
+
+        # A crash between a completed source-preparation parent and its study
+        # child is repaired from persisted metadata, not from browser polling.
+        prepared_children = await asyncio.to_thread(recover_prepared_parents)
+        for subject_id, job_id in prepared_children:
+            start_study_worker(subject_id, job_id)
+        resumed = await asyncio.to_thread(resumable_dependencies)
+        for subject_id, job_id in resumed:
+            start_study_worker(subject_id, job_id)
+
+        # SL-03: a durable text/adoption intent may have been staged just
+        # before a crash. Queue only the missing downstream retrieval update;
+        # the saved text is never adopted again.
+        from deeptutor.subjects.learning import adoption_updates
+        from deeptutor.subjects.workbench_indexing import start_job_worker
+
+        recovered_updates = await asyncio.to_thread(adoption_updates.recover_all)
+        for subject_id, job_id in recovered_updates:
+            start_job_worker(subject_id, job_id)
+        if resumed or prepared_children or recovered_updates:
+            logger.info(
+                "Resumed %s dependent study job(s), %s prepared child(ren), %s update intent(s)",
+                len(resumed),
+                len(prepared_children),
+                len(recovered_updates),
+            )
+    except Exception as e:
+        logger.warning(f"Workbench recovery hook failed: {e}")
+
+    from deeptutor.subjects.document_repair_recovery import recover_visible
+    async def recover_reading_rounds():
+        from deeptutor.subjects import courseware_upgrade
+        await courseware_upgrade.recover_visible(resume_reading_jobs=recover_visible)
+
+    reading_recovery = asyncio.create_task(recover_reading_rounds(), name="resume-document-readings")
+    try:
+        yield
+    finally:
+        reading_recovery.cancel()
+        await asyncio.gather(reading_recovery, return_exceptions=True)
 
     # Execute on shutdown
     logger.info("Application shutdown")
+
+    from deeptutor.subjects.workbench_indexing import shutdown_workbench
+    await shutdown_workbench()
+
+    # Wait for in-flight lecture-clean model calls before the LLM provider pool
+    # is closed. The durable job becomes interrupted, never completed.
+    try:
+        from deeptutor.subjects.lecture_cleaning import shutdown_clean_workers
+
+        stopped_clean = await shutdown_clean_workers()
+        if stopped_clean:
+            logger.info("Lecture clean workers stopped: %s", stopped_clean)
+    except Exception as e:
+        logger.warning(f"Failed to stop lecture clean workers: {e}")
+
+    # Study extraction is another LLM writer. Wait for its actual calls to
+    # exit before closing the provider pool; the durable job becomes
+    # interrupted rather than a false completion.
+    try:
+        from deeptutor.subjects.study_index import shutdown_study_workers
+
+        stopped_study = await shutdown_study_workers()
+        if stopped_study:
+            logger.info("Study index workers stopped: %s", stopped_study)
+    except Exception as e:
+        logger.warning(f"Failed to stop study index workers: {e}")
+
+    from deeptutor.subjects.source_preparation import shutdown_page_workers
+    await shutdown_page_workers()
+
+    # DOC-R2 candidate parses use a private directory and do not publish to the
+    # legacy cache. Stop their in-flight calls before providers close.
+    try:
+        from deeptutor.subjects.document_recognition import shutdown_document_workers
+
+        stopped_docs = await shutdown_document_workers()
+        if stopped_docs:
+            logger.info("Document recognition workers stopped: %s", stopped_docs)
+    except Exception as e:
+        logger.warning(f"Failed to stop document recognition workers: {e}")
+
+    # DOC-R3 visual workers are a separate bounded task set; stop in-flight
+    # provider calls before clients close and leave only persisted attempts.
+    try:
+        from deeptutor.subjects.document_visual import shutdown_visual_workers
+
+        stopped_visual = await shutdown_visual_workers()
+        if stopped_visual:
+            logger.info("Document visual workers stopped: %s", stopped_visual)
+    except Exception as e:
+        logger.warning(f"Failed to stop document visual workers: {e}")
 
     # Stop ASR workers owned by this process before providers/clients close.
     # Persisted jobs stay recoverable; no other user/process is enumerated.
@@ -301,11 +427,14 @@ from deeptutor.api.routers import (
     sessions,
     settings,
     skills,
+    subject_learning,
+    subject_workbench,
     subjects,
     system,
     unified_ws,
     voice,
 )
+from deeptutor.api.routers import document_recognition as document_recognition_router
 from deeptutor.api.routers import (
     tools as tools_router,
 )
@@ -394,6 +523,24 @@ app.include_router(
 app.include_router(skills.router, prefix="/api/v1/skills", tags=["skills"], dependencies=_auth)
 app.include_router(
     subjects.router, prefix="/api/v1/subjects", tags=["subjects"], dependencies=_auth
+)
+app.include_router(
+    subject_workbench.router,
+    prefix="/api/v1/subjects",
+    tags=["subjects"],
+    dependencies=_auth,
+)
+app.include_router(
+    subject_learning.router,
+    prefix="/api/v1/subjects",
+    tags=["subjects"],
+    dependencies=_auth,
+)
+app.include_router(
+    document_recognition_router.router,
+    prefix="/api/v1/subjects",
+    tags=["subjects"],
+    dependencies=_auth,
 )
 app.include_router(
     asr_router.router,

@@ -13,6 +13,7 @@ from deeptutor.services.parsing.types import ParserError
 
 def test_known_engines() -> None:
     assert factory.KNOWN_ENGINES == {
+        "deepseek",
         "text_only",
         "mineru",
         "docling",
@@ -25,6 +26,7 @@ def test_known_engines() -> None:
 def test_list_engines_reports_metadata_and_availability() -> None:
     engines = {entry["id"]: entry for entry in factory.list_engines()}
     assert set(engines) == {
+        "deepseek",
         "text_only",
         "mineru",
         "docling",

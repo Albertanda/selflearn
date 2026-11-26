@@ -128,14 +128,13 @@ export default function ResearchOutlineEditor({
                 size={12}
                 className={externalStatus === "done" ? "" : "animate-spin"}
               />
-              {statusLabel}
+              {t(statusLabel)}
             </span>
           )}
         </div>
         {!locked && !collapsed && (
           <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]/60">
-            Review and edit the sub-topics below, then start the research. You
-            can also type in the chat to regenerate the outline.
+            {t("Review and edit the sub-topics below, then start the research. You can also type in the chat to regenerate the outline.")}
           </p>
         )}
       </button>

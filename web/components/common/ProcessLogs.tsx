@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -82,7 +84,7 @@ export default function ProcessLogs({
               <span className="mr-2 select-none text-[var(--border)]">
                 {String(i + 1).padStart(3)}
               </span>
-              {line}
+              {localizeUiText(line, t)}
             </div>
           ))}
           {executing && logs.length === 0 && (

@@ -1,0 +1,197 @@
+{
+  "synthetic_only": true,
+  "description": "SUB-R3 人工编写的合成课程真值表；不由待测提取器生成。",
+  "materials": [
+    {
+      "fixture": "textbook_ch1.txt",
+      "kind": "textbook",
+      "filename": "textbook-ch1.txt",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "textbook_ch2.txt",
+      "kind": "textbook",
+      "filename": "textbook-ch2.txt",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "slides_blocks.json",
+      "kind": "ppt",
+      "filename": "slides.pdf",
+      "mime_type": "application/pdf",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "assignment.txt",
+      "kind": "assignment",
+      "filename": "assignment.txt",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "exam_2024.txt",
+      "kind": "past_exam",
+      "filename": "exam-2024.txt",
+      "exam_year": 2024,
+      "term": "2024秋"
+    },
+    {
+      "fixture": "exam_2025.txt",
+      "kind": "past_exam",
+      "filename": "exam-2025.txt",
+      "exam_year": 2025,
+      "term": "2025秋"
+    },
+    {
+      "fixture": "exam_unknown.txt",
+      "kind": "past_exam",
+      "filename": "exam-unknown.txt",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "lecture.txt",
+      "kind": "lecture",
+      "filename": "lecture.txt",
+      "exam_year": null,
+      "term": "2026秋"
+    },
+    {
+      "fixture": "scanned.pdf",
+      "kind": "textbook",
+      "filename": "scanned.pdf",
+      "parse": "unsupported",
+      "exam_year": null,
+      "term": null
+    },
+    {
+      "fixture": "lecture_2025.txt",
+      "kind": "other",
+      "filename": "lecture-2025.txt",
+      "exam_year": null,
+      "term": "2025秋",
+      "note": "跨学期必考信号，不覆盖 2026 的不考"
+    },
+    {
+      "fixture": "wrong_course_lecture.txt",
+      "kind": "other",
+      "filename": "wrong-course-lecture.txt",
+      "exam_year": null,
+      "term": "2026秋",
+      "exclude_from_association": true,
+      "reason": "wrong_course_not_in_subject_scope"
+    }
+  ],
+  "concepts": [
+    {
+      "name": "条件概率",
+      "material": "textbook-ch1.txt",
+      "quote": "条件概率"
+    },
+    {
+      "name": "随机变量",
+      "material": "textbook-ch2.txt",
+      "quote": "随机变量"
+    },
+    {
+      "name": "大数定律",
+      "material": "slides.pdf",
+      "quote": "大数定律",
+      "page": 1
+    }
+  ],
+  "questions": [
+    {
+      "material": "textbook-ch1.txt",
+      "number": "例1",
+      "text": "例1 设P(B)>0，写出条件概率P(A|B)的定义。",
+      "answer": null,
+      "status": "complete",
+      "chapter": "ch1"
+    },
+    {
+      "material": "textbook-ch2.txt",
+      "number": "例1",
+      "text": "例1 设X为掷一枚公平骰子的点数，求E(X)。",
+      "answer": "3.5",
+      "status": "complete",
+      "chapter": "ch2"
+    },
+    {
+      "material": "slides.pdf",
+      "number": "例1",
+      "text": "例1 设随机变量序列满足独立同分布且方差有限，\n（续）证明样本均值依概率收敛于总体均值。",
+      "answer": null,
+      "status": "incomplete",
+      "page_start": 2,
+      "page_end": 3
+    }
+  ],
+  "exam_signals": [
+    {
+      "material": "lecture.txt",
+      "claim": "required",
+      "quote": "条件概率这个知识点必考",
+      "term": "2026秋"
+    },
+    {
+      "material": "lecture.txt",
+      "claim": "excluded",
+      "quote": "今年不考",
+      "term": "2026秋"
+    }
+  ],
+  "relation_candidates": [
+    {
+      "from_material": "textbook-ch1.txt",
+      "to_material": "textbook-ch2.txt",
+      "predicate": "similar_to",
+      "reason": "人工真值：仅相似，不是同题"
+    },
+    {
+      "from_material": "textbook-ch1.txt",
+      "to_material": "assignment.txt",
+      "predicate": "explains",
+      "reason": "定义与练习"
+    }
+  ],
+  "wrong_book": [
+    {
+      "kp": "条件概率",
+      "question": "历史错题：条件概率分母必须大于零。",
+      "attempts": []
+    },
+    {
+      "kp": "随机变量",
+      "question": "历史错题：掷骰子求期望。",
+      "attempts": [
+        false,
+        true
+      ]
+    }
+  ],
+  "unsupported": [
+    "scanned.pdf"
+  ],
+  "cross_term_signals": [
+    {
+      "term": "2025秋",
+      "claim": "required",
+      "quote": "条件概率这个知识点必考"
+    },
+    {
+      "term": "2026秋",
+      "claim": "excluded",
+      "quote": "去年考过条件概率，但今年不考"
+    }
+  ],
+  "excluded_materials": [
+    {
+      "filename": "wrong-course-lecture.txt",
+      "reason": "wrong_course_not_in_subject_scope"
+    }
+  ]
+}

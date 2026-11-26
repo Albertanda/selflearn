@@ -30,6 +30,8 @@ export function initI18n(language?: unknown) {
     defaultNS: "app",
     ns: ["app"],
     keySeparator: false,
+    // English phrases and URLs are literal keys, not namespace selectors.
+    nsSeparator: false,
     interpolation: {
       escapeValue: false,
     },

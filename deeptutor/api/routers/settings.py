@@ -8,6 +8,7 @@ UI preferences, configuration catalog management, and detailed streamed tests.
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import json
 import logging
 import time
@@ -45,6 +46,7 @@ from deeptutor.services.config.custom_providers import (
 )
 from deeptutor.services.config.model_catalog import (
     CatalogRevisionConflict,
+    InvalidCatalogError,
     catalog_revision,
 )
 from deeptutor.services.config.origins import normalize_origins
@@ -211,6 +213,13 @@ class CatalogPayload(BaseModel):
     # Optional for old clients; when supplied the whole read/validate/write is
     # compared and performed under the catalog service's lock.
     expected_revision: str | None = Field(default=None, max_length=128)
+
+
+class RerankTestPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    catalog: dict[str, Any] | None = None
+    profile_id: str = Field(min_length=1, max_length=128)
+    model_id: str = Field(min_length=1, max_length=128)
 
 
 class DefaultModelRef(BaseModel):
@@ -456,6 +465,7 @@ _DEFAULT_MODEL_SERVICES: tuple[str, ...] = (
     "vision",
     "imagegen",
     "videogen",
+    "rerank",
 )
 _DEFAULT_MODEL_SERVICE_SET = frozenset(_DEFAULT_MODEL_SERVICES)
 
@@ -493,16 +503,22 @@ def _safe_default_options(catalog: dict[str, Any]) -> dict[str, Any]:
                 )
                 or ""
             )
-            spec = find_by_name(provider) if name != "search" else None
+            spec = find_by_name(provider) if name not in ("search", "rerank") else None
+            if name == "rerank":
+                from deeptutor.services.rerank.config import RERANK_PROTOCOLS
+
+                fallback = RERANK_PROTOCOLS.get(str(provider), {}).get("label", provider)
+            else:
+                fallback = (
+                    spec.label
+                    if spec is not None
+                    else (provider or str(profile.get("name") or ""))
+                )
             presentation = resolve_provider_presentation(
                 catalog,
                 name,
                 profile,
-                fallback_label=(
-                    spec.label
-                    if spec is not None
-                    else (provider or str(profile.get("name") or ""))
-                ),
+                fallback_label=fallback,
             )
             provider_label = presentation["provider_label"]
             models: list[dict[str, Any]] = []
@@ -748,6 +764,7 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
                 "base_url": spec.default_api_base,
                 "default_model": spec.default_model,
                 "default_voice": spec.default_voice,
+                "default_response_format": spec.default_response_format,
             }
             for name, spec in TTS_PROVIDERS.items()
         ],
@@ -789,6 +806,21 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
         ],
         key=lambda p: p["label"].lower(),
     )
+    # Rerank protocols are explicit and separate from every LLM/embedding
+    # provider table. A custom gateway must still choose one of these.
+    from deeptutor.services.rerank.config import RERANK_PROTOCOLS
+
+    rerank = [
+        {
+            "value": name,
+            "label": spec["label"],
+            "base_url": spec["default_endpoint"],
+            "discovery_supported": bool(spec["discovery_supported"]),
+            "top_n_supported": bool(spec["top_n_supported"]),
+            "docs_url": spec["docs_url"],
+        }
+        for name, spec in RERANK_PROTOCOLS.items()
+    ]
     # Vision (image understanding): same wire shape as chat (OpenAI-compatible
     # ``image_url`` messages) — reuse the LLM provider registry so the dropdown
     # ships the same vendor presets (OpenAI, Anthropic, Qwen, DeepSeek, ...).
@@ -819,6 +851,7 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
         "imagegen": imagegen,
         "videogen": videogen,
         "vision": vision,
+        "rerank": rerank,
     }
 
 
@@ -1007,6 +1040,8 @@ async def patch_default_models(payload: DefaultModelsPayload):
         )
     except CatalogRevisionConflict as exc:
         raise _default_revision_conflict(exc) from exc
+    except InvalidCatalogError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     _invalidate_runtime_caches()
     return {
         "revision": catalog_revision(saved),
@@ -1235,6 +1270,7 @@ def _document_parsing_payload() -> dict[str, Any]:
             "api_token_set": bool(mineru_slice.get("api_token")),
             "local_cli": local_cli_probe(str(mineru_slice.get("local_cli_path") or "")),
         },
+        "deepseek": {"api_token_set": bool((engines.get("deepseek") or {}).get("api_token"))},
         # Docling UI state (token presence for remote mode).
         "docling": {
             "api_token_set": bool(docling_slice.get("api_token")),
@@ -1724,6 +1760,15 @@ def _reject_hidden_default(current: dict[str, Any], proposed: dict[str, Any]) ->
         )
 
 
+def _preserve_omitted_rerank(current: dict[str, Any], proposed: dict[str, Any]) -> dict[str, Any]:
+    """Older catalog clients cannot intentionally edit a service they omit."""
+    result = deepcopy(proposed)
+    services = result.get("services")
+    if isinstance(services, dict) and "rerank" not in services:
+        services["rerank"] = deepcopy(current.get("services", {}).get("rerank", {}))
+    return result
+
+
 @router.put("/catalog")
 async def update_catalog(payload: CatalogPayload):
     _require_settings_admin()
@@ -1731,7 +1776,7 @@ async def update_catalog(payload: CatalogPayload):
 
     def build(current: dict[str, Any]) -> dict[str, Any]:
         _reject_masked_identity_change(current, payload.catalog)
-        restored = restore_catalog_secrets(payload.catalog, current)
+        restored = restore_catalog_secrets(_preserve_omitted_rerank(current, payload.catalog), current)
         normalized = normalize_custom_provider_catalog(restored)
         return reconcile_codex_catalog_update(current, normalized)
 
@@ -1749,6 +1794,8 @@ async def update_catalog(payload: CatalogPayload):
         )
     except CatalogRevisionConflict as exc:
         raise _default_revision_conflict(exc) from exc
+    except InvalidCatalogError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     _invalidate_runtime_caches()
     return {
         "catalog": redact_catalog_secrets(catalog),
@@ -1762,14 +1809,17 @@ async def apply_catalog(payload: CatalogPayload | None = None):
     service = get_model_catalog_service()
     if payload is None:
         catalog = service.load()
-        applied = service.apply(catalog)
+        try:
+            applied = service.apply(catalog)
+        except InvalidCatalogError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     else:
         def build(current: dict[str, Any]) -> dict[str, Any]:
             _reject_masked_identity_change(current, payload.catalog)
             return reconcile_codex_catalog_update(
                 current,
                 normalize_custom_provider_catalog(
-                    restore_catalog_secrets(payload.catalog, current)
+                    restore_catalog_secrets(_preserve_omitted_rerank(current, payload.catalog), current)
                 ),
             )
 
@@ -1787,6 +1837,8 @@ async def apply_catalog(payload: CatalogPayload | None = None):
             )
         except CatalogRevisionConflict as exc:
             raise _default_revision_conflict(exc) from exc
+        except InvalidCatalogError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         applied = {
             "catalog_path": str(service.path),
             "services": list(catalog.get("services", {})),
@@ -1797,6 +1849,67 @@ async def apply_catalog(payload: CatalogPayload | None = None):
         "catalog": redact_catalog_secrets(service.load()),
         "revision": catalog_revision(service.load()),
         "runtime": applied,
+    }
+
+
+@router.post("/rerank/test")
+async def test_rerank_profile(payload: RerankTestPayload):
+    """Explicitly test one rerank profile with synthetic short text.
+
+    This endpoint never saves the catalog, never reads current retrieval data
+    and never enables the service. A non-enabled saved profile can be tested
+    while the user is still configuring it.
+    """
+    _require_settings_admin()
+    from deeptutor.services.config.model_catalog import restore_catalog_secrets
+    from deeptutor.services.rerank.config import RerankConfigError, resolve_rerank_profile
+    from deeptutor.services.rerank.service import RerankService
+    from deeptutor.subjects.learning import contracts
+
+    service = get_model_catalog_service()
+    current = service.load()
+    if payload.catalog:
+        _reject_masked_identity_change(current, payload.catalog)
+    catalog = restore_catalog_secrets(payload.catalog, current) if payload.catalog else current
+    try:
+        resolution = resolve_rerank_profile(
+            catalog, profile_id=payload.profile_id, model_id=payload.model_id
+        )
+    except RerankConfigError as exc:
+        raise HTTPException(status_code=400, detail=exc.code) from None
+    request = {
+        "protocol": resolution.protocol,
+        "profile_id": resolution.profile_id,
+        "model_id": resolution.model_id,
+        "query": "Which synthetic sentence describes reranking?",
+        "candidates": [
+            {"candidate_id": "probe-0", "text": "A reranker orders candidate passages for a query.", "estimated_tokens": 11},
+            {"candidate_id": "probe-1", "text": "The weather is unrelated synthetic text.", "estimated_tokens": 8},
+            {"candidate_id": "probe-2", "text": "A second reranking candidate.", "estimated_tokens": 5},
+        ],
+        "top_n": 2,
+        "timeout_ms": 10_000,
+        "max_retries": 0,
+    }
+    try:
+        request = contracts.validate_rerank_request(request)
+    except contracts.ContractViolation:
+        raise HTTPException(status_code=400, detail="invalid rerank test request") from None
+    outcome = RerankService().execute(request, resolution)
+    return {
+        "status": outcome.status,
+        "protocol": outcome.protocol,
+        "profile_id": outcome.profile_id,
+        "model_id": outcome.model_id,
+        "sent_calls": outcome.sent_calls,
+        "degraded_reasons": list(outcome.degraded_reasons),
+        "items": list(outcome.items),
+        "usage": {
+            "input_tokens": outcome.input_tokens,
+            "output_tokens": outcome.output_tokens,
+            "usage_source": outcome.usage_source,
+        },
+        "elapsed_ms": outcome.elapsed_ms,
     }
 
 

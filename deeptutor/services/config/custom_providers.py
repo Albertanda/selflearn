@@ -30,12 +30,15 @@ CUSTOM_PROVIDER_BINDINGS: dict[str, tuple[str, ...]] = {
     "tts": ("custom",),
     "imagegen": ("custom", "custom_chat"),
     "videogen": ("custom",),
+    "rerank": ("jina_v1", "cohere_v2"),
 }
 
 _BINDING_LABELS = {
     "custom": ("OpenAI-compatible", "OpenAI-compatible chat / embeddings / media protocol."),
     "custom_anthropic": ("Anthropic Messages", "Anthropic Messages API (not OpenAI chat)."),
     "custom_chat": ("Chat Completions image output", "Image output through an OpenAI-compatible chat completion."),
+    "jina_v1": ("Jina Rerank v1", "Explicit Jina v1 rerank protocol."),
+    "cohere_v2": ("Cohere Rerank v2", "Explicit Cohere v2 rerank protocol."),
 }
 _SERVICE_CUSTOM_LABELS = {
     "llm": ("OpenAI-compatible chat", "OpenAI-compatible Chat Completions API."),
@@ -45,6 +48,7 @@ _SERVICE_CUSTOM_LABELS = {
     "tts": ("OpenAI-compatible speech", "OpenAI-compatible audio speech synthesis."),
     "imagegen": ("OpenAI-compatible images", "OpenAI-compatible Images API."),
     "videogen": ("Existing async video task protocol", "Uses the existing async video submit/poll adapter; this is not a universal OpenAI video protocol."),
+    "rerank": ("Rerank (explicit protocol)", "The profile must choose Jina v1 or Cohere v2; no universal OpenAI rerank protocol is assumed."),
 }
 _ID_RE = re.compile(r"^cp_[A-Za-z0-9][A-Za-z0-9_-]{1,79}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")

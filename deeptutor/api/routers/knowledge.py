@@ -219,10 +219,9 @@ def _mark_kb_queued_for_processing(
 ) -> None:
     """Flip an existing KB to a live processing status before its background task is dispatched.
 
-    ``run_upload_processing_task`` only writes status once it starts running;
-    without this pre-dispatch update the KB keeps reporting ``ready`` between
-    the accepted upload/sync response and the task's first progress write.
-    Mirrors the pre-dispatch update ``create_knowledge_base`` already does.
+    Explicit index builds must leave ``ready`` before their worker starts.
+    Uploads and linked-folder copies use the separate pending-sources marker
+    and never dispatch an index worker.
     ``stage`` must be a member of the frontend's ``LIVE_PROGRESS_STAGES`` set
     (web/lib/knowledge-helpers.ts).
     """
@@ -762,14 +761,21 @@ def _assert_not_connected_kb(kb_name: str, kb_entry: dict) -> None:
 
 def _assert_kb_writable_or_409(kb_name: str, kb_entry: dict) -> None:
     _assert_not_connected_kb(kb_name, kb_entry)
-    if bool(kb_entry.get("needs_reindex", False)):
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Knowledge base '{kb_name}' uses legacy index format and needs reindex "
-                "before accepting incremental uploads."
-            ),
-        )
+    if str(kb_entry.get("status") or "") in {"initializing", "processing", "indexing"}:
+        raise HTTPException(status_code=409, detail="Knowledge base is busy. Wait for indexing to finish.")
+
+
+def _mark_kb_pending_index(manager, kb_name: str) -> None:
+    """An upload changes sources, never authorizes embedding/model calls."""
+    manager.update_kb_status(name=kb_name, status="needs_reindex", progress={
+        "stage": "needs_reindex", "message": "Files saved. Click Start indexing when ready.",
+        "percent": 0, "task_id": None,
+    })
+    manager.config = manager._load_config()
+    entry = manager.config["knowledge_bases"][kb_name]
+    entry["needs_reindex"] = True
+    entry["sources_pending_index"] = True
+    manager._save_config()
 
 
 def _matching_index_is_valid(kb_name: str, matching_version: dict | None) -> bool:
@@ -2441,7 +2447,7 @@ async def upload_files(
     rag_provider: str = Form(None),
     rel_paths: list[str] = Form(None),
 ):
-    """Upload files to a knowledge base and process them in background."""
+    """Save source files; indexing requires an explicit reindex request."""
     try:
         manager, kb_name, kb_base_dir = _writable_kb(kb_name)
         requested_provider = None
@@ -2464,7 +2470,6 @@ async def upload_files(
                     "A knowledge base is locked to the engine it was created with."
                 ),
             )
-        _assert_provider_ready(kb_provider)
         _enforce_provider_formats(kb_provider, files)
         allowed_extensions = FileTypeRouter.get_supported_extensions()
         # ``.zip`` is accepted as an upload container; its members are
@@ -2475,31 +2480,11 @@ async def upload_files(
         uploaded_files, uploaded_file_paths = await _save_uploaded_files_off_loop(
             files, raw_dir, allowed_extensions=upload_extensions, rel_paths=rel_paths
         )
-        task_id = _build_unique_task_id("kb_upload", kb_name)
-        get_task_stream_manager().ensure_task(task_id)
-
-        logger.info(f"Uploading {len(uploaded_files)} files to KB '{kb_name}'")
-
-        _mark_kb_queued_for_processing(
-            manager,
-            kb_name,
-            task_id,
-            f"Processing {len(uploaded_files)} uploaded file(s)...",
-        )
-
-        background_tasks.add_task(
-            run_upload_processing_task,
-            kb_name=kb_name,
-            base_dir=str(kb_base_dir),
-            uploaded_file_paths=uploaded_file_paths,
-            task_id=task_id,
-            rag_provider=kb_provider,
-        )
-
+        _mark_kb_pending_index(manager, kb_name)
         return {
-            "message": f"Uploaded {len(uploaded_files)} files. Processing in background.",
-            "files": uploaded_files,
-            "task_id": task_id,
+            "message": "Files saved. Click Start indexing when ready.",
+            "files": uploaded_files, "task_id": None, "operation": "upload",
+            "index_state": "needs_reindex",
         }
     except HTTPException:
         raise
@@ -2519,7 +2504,7 @@ async def create_knowledge_base(
     rag_provider: str = Form(DEFAULT_PROVIDER),
     rel_paths: list[str] = Form(None),
 ):
-    """Create a new knowledge base and initialize it with files."""
+    """Create a knowledge base and save files without building an index."""
     try:
         try:
             name = validate_knowledge_base_name(name)
@@ -2532,34 +2517,20 @@ async def create_knowledge_base(
             raise HTTPException(status_code=400, detail=f"Knowledge base '{name}' already exists")
 
         rag_provider = _validate_registered_provider(rag_provider)
-        _assert_provider_ready(rag_provider)
         _enforce_provider_formats(rag_provider, files)
         allowed_extensions = FileTypeRouter.get_supported_extensions()
         _validate_upload_batch(files, allowed_extensions=allowed_extensions, rel_paths=rel_paths)
 
         logger.info(f"Creating KB: {name} (provider={rag_provider})")
-        task_id = _build_unique_task_id("kb_init", name)
-        get_task_stream_manager().ensure_task(task_id)
-
-        # Register KB to kb_config.json immediately with "initializing" status
-        # This ensures the KB appears in the list right away
-        manager.update_kb_status(
-            name=name,
-            status="initializing",
-            progress={
-                "stage": "initializing",
-                "message": "Initializing knowledge base...",
-                "percent": 0,
-                "current": 0,
-                "total": len(files),
-                "task_id": task_id,
-            },
-        )
+        manager.update_kb_status(name=name, status="needs_reindex", progress={
+            "stage": "needs_reindex", "message": "Files saved. Click Start indexing when ready.",
+            "percent": 0, "task_id": None,
+        })
         # Also store rag_provider in config (reload and update)
         manager.config = manager._load_config()
         if name in manager.config.get("knowledge_bases", {}):
             manager.config["knowledge_bases"][name]["rag_provider"] = rag_provider
-            manager.config["knowledge_bases"][name]["needs_reindex"] = False
+            manager.config["knowledge_bases"][name]["needs_reindex"] = True
             manager._save_config()
 
         progress_tracker = ProgressTracker(name, kb_base_dir)
@@ -2572,7 +2543,6 @@ async def create_knowledge_base(
         )
 
         initializer.create_directory_structure()
-        progress_tracker.task_id = task_id
 
         manager = get_kb_manager()
         if name not in manager.list_knowledge_bases():
@@ -2583,22 +2553,11 @@ async def create_knowledge_base(
             files, initializer.raw_dir, allowed_extensions=allowed_extensions, rel_paths=rel_paths
         )
 
-        progress_tracker.update(
-            ProgressStage.PROCESSING_DOCUMENTS,
-            f"Saved {len(uploaded_files)} files, preparing to process...",
-            current=0,
-            total=len(uploaded_files),
-        )
-
-        background_tasks.add_task(run_initialization_task, initializer, task_id)
-
-        logger.info(f"KB '{name}' created, processing {len(uploaded_files)} files in background")
-
+        _mark_kb_pending_index(get_kb_manager(), name)
         return {
-            "message": f"Knowledge base '{name}' created. Processing {len(uploaded_files)} files in background.",
-            "name": name,
-            "files": uploaded_files,
-            "task_id": task_id,
+            "message": "Files saved. Click Start indexing when ready.",
+            "name": name, "files": uploaded_files, "task_id": None,
+            "operation": "upload", "index_state": "needs_reindex",
         }
 
     except HTTPException:
@@ -2634,6 +2593,43 @@ async def run_reindex_task(kb_name: str, base_dir: str, task_id: str, signature_
             ]
             if not file_paths:
                 raise ValueError(f"KB '{kb_name}' has no source files in `raw/` to reindex.")
+
+            effective_texts = None
+            from deeptutor.subjects import store as subject_store
+            if (kb_dir.parent.name == "knowledge_bases"
+                    and subject_store.get_subject(kb_dir.parent.parent.name) is not None
+                    and Path(subject_store.subject_kb_base_dir(kb_dir.parent.parent.name)).resolve() == kb_dir.parent.resolve()):
+                subject_id = kb_dir.parent.parent.name
+                try:
+                    from deeptutor.subjects import material_catalog, material_text
+
+                    rows, _revision, _legacy = material_catalog.effective_materials(
+                        subject_id, include_deleted=False
+                    )
+                    selected = [
+                        row for row in rows if str(row.get("kb_name") or "") == kb_name
+                    ]
+                    manifest = material_text.read_index_source(
+                        kb_dir, subject_id=subject_id, kb_name=kb_name
+                    )
+                    current = material_text.text_set_proof(subject_id, selected)
+                    if (
+                        manifest is not None
+                        and manifest.get("text_set_digest")
+                        == current["text_set_digest"]
+                    ):
+                        effective_texts = manifest.get("files") or {}
+                    elif material_text.kb_has_user_edits(subject_id, kb_name):
+                        # Never silently parse the original after an edit: that
+                        # would index the old text while the preview shows the
+                        # new revision.
+                        raise ValueError(
+                            "subject material text changed; rebuild through the subject workbench"
+                        )
+                except ValueError:
+                    raise
+                except Exception:
+                    raise ValueError("subject effective text is unavailable; repair before rebuilding") from None
 
             _task_log(
                 task_id,
@@ -2673,6 +2669,7 @@ async def run_reindex_task(kb_name: str, base_dir: str, task_id: str, signature_
                 kb_name=kb_name,
                 file_paths=file_paths,
                 progress_callback=_on_progress,
+                effective_texts=effective_texts,
             )
             if not success:
                 raise RuntimeError(f"Re-index found no valid documents to index in '{kb_name}'.")
@@ -2726,6 +2723,7 @@ async def run_reindex_task(kb_name: str, base_dir: str, task_id: str, signature_
             # index version matching the active config exists on disk.
             kb_entry = manager.config.get("knowledge_bases", {}).get(kb_name) or {}
             mutated = False
+            kb_entry.pop("sources_pending_index", None)
             if kb_entry.get("needs_reindex"):
                 kb_entry["needs_reindex"] = False
                 mutated = True
@@ -2741,12 +2739,19 @@ async def run_reindex_task(kb_name: str, base_dir: str, task_id: str, signature_
         except Exception as e:
             import traceback as _tb
 
-            error_msg = str(e)
+            from deeptutor.subjects.workbench_errors import failure_message
+
+            # The task stream and KB progress are public surfaces. Project a
+            # fixed category/message; the raw exception and traceback stay in
+            # the server-only trace sink below.
+            error_code, error_msg, retryable = failure_message(e)
             trace = _tb.format_exc()
-            failure_metadata = _exception_failure_metadata(e)
+            failure_metadata = {"error_code": error_code, "retryable": retryable}
             _task_log(task_id, f"Re-index failed: {error_msg}", level="error")
             _server_task_trace(task_id, trace)
-            task_manager.update_task_status(task_id, "error", error=error_msg)
+            task_manager.update_task_status(
+                task_id, "error", error=error_msg, error_code=error_code, retryable=retryable
+            )
             try:
                 ProgressTracker(kb_name, Path(base_dir)).update(
                     ProgressStage.ERROR,
@@ -2774,7 +2779,7 @@ async def reindex_knowledge_base(
         manager, kb_name, kb_base_dir = _writable_kb(kb_name)
         kb_entry = _load_kb_entry_or_404(manager, kb_name)
         _assert_not_connected_kb(kb_name, kb_entry)
-        force_reindex = str(kb_entry.get("status") or "").lower() == "error"
+        force_reindex = bool(kb_entry.get("needs_reindex")) or str(kb_entry.get("status") or "").lower() in {"error", "needs_reindex"}
         kb_provider = _validate_registered_provider(
             kb_entry.get("rag_provider") or DEFAULT_PROVIDER
         )
@@ -3150,39 +3155,34 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
         logger.info(
             f"Syncing {len(files_to_process)} files from folder '{folder_path}' to KB '{kb_name}'"
         )
-        task_id = _build_unique_task_id("kb_upload", f"{kb_name}_folder_{folder_id}")
-        get_task_stream_manager().ensure_task(task_id)
+        def save_linked_sources():
+            from contextlib import ExitStack
+            root = Path(folder_path).resolve(strict=True)
+            raw = manager.get_knowledge_base_path(kb_name) / "raw"
+            with ExitStack() as stack:
+                incoming = []
+                relative = []
+                for filename in files_to_process:
+                    source = Path(filename).resolve(strict=True)
+                    # Never follow a linked-folder symlink out of its root.
+                    rel = source.relative_to(root).as_posix()
+                    incoming.append(UploadFile(filename=source.name, file=stack.enter_context(source.open("rb"))))
+                    relative.append(f"linked-{folder_id}/{rel}")
+                return _save_uploaded_files(incoming, raw,
+                    allowed_extensions=FileTypeRouter.get_supported_extensions(), rel_paths=relative)
 
-        # NOTE: We DO NOT update sync state here anymore.
-        # It is updated in run_upload_processing_task only after successful processing.
-        # This prevents marking files as synced if processing fails (race condition fix).
-
-        _mark_kb_queued_for_processing(
-            manager,
-            kb_name,
-            task_id,
-            f"Syncing {len(files_to_process)} file(s) from linked folder...",
-        )
-
-        # Add background task to process files
-        background_tasks.add_task(
-            run_upload_processing_task,
-            kb_name=kb_name,
-            base_dir=str(kb_base_dir),
-            uploaded_file_paths=files_to_process,
-            task_id=task_id,
-            rag_provider=kb_provider,
-            folder_id=folder_id,  # Pass folder_id to update state on success
-        )
-
+        saved, _ = await asyncio.to_thread(save_linked_sources)
+        _mark_kb_pending_index(manager, kb_name)
+        # Sync now means the source copy is current. It does not claim that
+        # those sources have been indexed; the separate pending flag persists.
+        manager.update_folder_sync_state(kb_name, folder_id, files_to_process)
         return {
-            "message": f"Syncing {len(files_to_process)} files from linked folder",
-            "folder_path": folder_path,
-            "new_files": changes["new_count"],
-            "modified_files": changes["modified_count"],
-            "file_count": len(files_to_process),
-            "task_id": task_id,
+            "message": "Files saved. Click Start indexing when ready.",
+            "files": saved, "folder_path": folder_path,
+            "new_files": changes["new_count"], "modified_files": changes["modified_count"],
+            "file_count": len(saved), "task_id": None, "index_state": "needs_reindex",
         }
+
     except HTTPException:
         raise
     except ValueError:

@@ -23,6 +23,7 @@ from deeptutor.services.voice.config import (
     AUTH_API_KEY_HEADER,
     AUTH_BEARER,
     STT_BASE64_JSON,
+    STT_DEEPSEEK,
     STT_MULTIPART,
     STT_QWEN_CHAT,
     STTConfig,
@@ -32,7 +33,9 @@ from deeptutor.services.voice.config import (
 from .embedding_endpoint import (
     EMBEDDING_PROVIDER_ALIASES,
     EMBEDDING_PROVIDER_DEFAULT_ENDPOINTS,
+    canonical_embedding_provider_name,
     dashscope_embedding_endpoint,
+    dashscope_embedding_protocol,
     embedding_endpoint_validation_error,
     gemini_default_embedding_endpoint,
     normalize_embedding_endpoint_for_display,
@@ -233,7 +236,11 @@ EMBEDDING_PROVIDERS: dict[str, EmbeddingProviderSpec] = {
         label="Aliyun DashScope",
         adapter="dashscope_native",
         default_api_base=EMBEDDING_PROVIDER_DEFAULT_ENDPOINTS["aliyun"],
-        keywords=("dashscope", "qwen3-vl-embedding", "qwen3-embedding", "aliyun", "bailian"),
+        keywords=(
+            "dashscope", "qwen3-vl-embedding", "qwen3-embedding",
+            "qwen3.7-text-embedding", "text-embedding-v3", "text-embedding-v4",
+            "tongyi-embedding-vision", "aliyun", "bailian",
+        ),
         is_local=False,
         default_model="qwen3-vl-embedding",
         default_dim=2560,
@@ -294,6 +301,7 @@ class VoiceProviderSpec:
     auth_style: str = AUTH_BEARER
     default_model: str = ""
     default_voice: str = ""  # TTS only
+    default_response_format: str = "mp3"
     request_style: str = STT_MULTIPART  # STT only
     is_local: bool = False
 
@@ -302,6 +310,11 @@ class VoiceProviderSpec:
 # of these; bespoke providers (DashScope native, ElevenLabs, Gemini, Deepgram)
 # would register their own ``adapter`` value once implemented.
 TTS_PROVIDERS: dict[str, VoiceProviderSpec] = {
+    "deepseek": VoiceProviderSpec(
+        label="DeepSeek", default_api_base="https://api.deepseek.com/v1",
+        adapter="deepseek", default_model="deepseek-tts",
+        default_voice="stella", default_response_format="wav",
+    ),
     "openai": VoiceProviderSpec(
         label="OpenAI",
         default_api_base="https://api.openai.com/v1",
@@ -350,6 +363,10 @@ TTS_PROVIDERS: dict[str, VoiceProviderSpec] = {
 }
 
 STT_PROVIDERS: dict[str, VoiceProviderSpec] = {
+    "deepseek": VoiceProviderSpec(
+        label="DeepSeek", default_api_base="https://api.deepseek.com/v1",
+        adapter="deepseek", default_model="deepseek-asr", request_style=STT_DEEPSEEK,
+    ),
     "aliyun": VoiceProviderSpec(
         label="阿里云百炼 (DashScope)",
         default_api_base="https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -565,6 +582,9 @@ class ResolvedEmbeddingConfig:
     extra_headers: dict[str, str] = field(default_factory=dict)
     dimension: int = 0
     send_dimensions: bool | None = None
+    #: ``native`` or ``compatible`` for providers that expose both wire
+    #: contracts (currently Aliyun/DashScope). Provider identity stays separate.
+    protocol: str = "native"
     request_timeout: int = 60
     batch_size: int = 10
     batch_delay: float = 0.0
@@ -813,17 +833,15 @@ def resolve_llm_runtime_config(
 
 
 def _canonical_embedding_provider_name(name: str | None) -> str | None:
-    if not name:
-        return None
-    key = name.strip().replace("-", "_")
-    if not key:
-        return None
-    key = EMBEDDING_PROVIDER_ALIASES.get(key, key)
-    key = canonical_provider_name(key) or key
-    key = EMBEDDING_PROVIDER_ALIASES.get(key, key)
-    if key in EMBEDDING_PROVIDERS:
-        return key
-    return None
+    """Normalize only within the embedding provider namespace.
+
+    The shared LLM alias table is deliberately *not* consulted: it maps
+    ``aliyun`` to ``dashscope``, which has no native embedding adapter and used
+    to fall back to OpenAI. Unknown names still return a normalized value so a
+    caller can reject them explicitly.
+    """
+    key = canonical_embedding_provider_name(name)
+    return key or None
 
 
 def _collect_embedding_provider_pool(
@@ -907,6 +925,19 @@ def _resolve_embedding_provider(
     if model_prefix in EMBEDDING_PROVIDERS:
         return model_prefix
 
+    # Aliyun-specific model families are checked before the generic keyword
+    # table because ``text-embedding`` is also an OpenAI keyword; a first-match
+    # loop would route an Aliyun-only model to OpenAI.
+    if any(
+        marker in model_lower
+        for marker in (
+            "qwen3.7-text-embedding",
+            "text-embedding-v3",
+            "text-embedding-v4",
+            "tongyi-embedding-vision",
+        )
+    ):
+        return "aliyun"
     for provider_name, spec in EMBEDDING_PROVIDERS.items():
         if any(keyword in model_lower for keyword in spec.keywords):
             return provider_name
@@ -976,14 +1007,22 @@ def resolve_embedding_runtime_config(
             # and only Embedding 2 defaults to it — see
             # gemini_default_embedding_endpoint for why 001 stays where it was.
             api_base = gemini_default_embedding_endpoint(resolved_model)
+        elif provider_name == "aliyun":
+            # The Aliyun spec default is the multimodal surface; a text model
+            # must default to the text surface instead.
+            api_base = dashscope_embedding_endpoint(resolved_model)
         elif spec.default_api_base:
             api_base = spec.default_api_base
+    protocol = "native"
     if provider_name == "aliyun":
-        # DashScope's SDK derives the endpoint from the model id and ignores any
-        # configured URL, so a saved multimodal endpoint would mislead the
-        # diagnostic for a text model (issue #660). Surface the true per-model
-        # endpoint the SDK will actually POST to.
-        api_base = dashscope_embedding_endpoint(resolved_model)
+        # Preserve an explicitly saved URL (including the verified compatible
+        # endpoint, gateway prefix, region, query parameters and business
+        # space). Only an empty URL defaults to the native surface for the
+        # selected model. The old code overwrote every Aliyun URL with the
+        # model-derived native endpoint, hiding the real request target.
+        if not api_base:
+            api_base = dashscope_embedding_endpoint(resolved_model)
+        protocol = dashscope_embedding_protocol(api_base, provider=provider_name)
     api_version = active_api_version or ((mapped.api_version or "") if mapped else "")
     extra_headers = active_extra_headers or ((mapped.extra_headers or {}) if mapped else {})
 
@@ -1000,6 +1039,7 @@ def resolve_embedding_runtime_config(
         extra_headers=extra_headers,
         dimension=dimension,
         send_dimensions=send_dimensions,
+        protocol=protocol,
         request_timeout=60,
         batch_size=10,
         batch_delay=0.0,
@@ -1037,7 +1077,7 @@ def resolve_tts_runtime_config(
     if not api_key and spec.is_local:
         api_key = "sk-no-key-required"
     voice = _as_str((model or {}).get("voice")) or spec.default_voice
-    response_format = _as_str((model or {}).get("response_format")) or "mp3"
+    response_format = _as_str((model or {}).get("response_format")) or spec.default_response_format
 
     return TTSConfig(
         model=resolved_model,

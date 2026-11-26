@@ -173,7 +173,7 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
                     if kb_entry.get("embedding_mismatch"):
                         kb_entry.pop("embedding_mismatch", None)
                         mutated_local = True
-                    if had_embedding_mismatch and kb_entry.get("needs_reindex"):
+                    if had_embedding_mismatch and kb_entry.get("needs_reindex") and not kb_entry.get("sources_pending_index"):
                         kb_entry["needs_reindex"] = False
                         mutated_local = True
                     if mutated_local:
@@ -191,7 +191,7 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
 
         if matched:
             mutated_local = False
-            if kb_entry.get("needs_reindex"):
+            if kb_entry.get("needs_reindex") and not kb_entry.get("sources_pending_index"):
                 kb_entry["needs_reindex"] = False
                 mutated_local = True
             if kb_entry.get("embedding_mismatch"):

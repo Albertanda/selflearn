@@ -123,6 +123,7 @@ class AzureOpenAIProvider(LLMProvider):
         tool_choice: str | dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> LLMResponse:
+        on_wire_send = extra_kwargs.pop("_on_wire_send", None)
         body = self._build_body(
             messages,
             tools,
@@ -134,6 +135,8 @@ class AzureOpenAIProvider(LLMProvider):
         )
         body.update(adapt_chat_kwargs_to_responses(extra_kwargs))
         try:
+            if on_wire_send is not None:
+                on_wire_send()
             return parse_response_output(await self._client.responses.create(**body))
         except Exception as exc:
             return self._handle_error(exc)

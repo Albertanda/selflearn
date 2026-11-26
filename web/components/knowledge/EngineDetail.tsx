@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText, retrievalModeLabel } from "@/lib/localize-ui";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -143,7 +145,7 @@ const ENGINE_PREREQUISITES: Record<string, string> = {
   llamaindex:
     "Local vector engine — works out of the box. Retrieval uses your active embedding model; install the optional BM25 package to enable hybrid retrieval.",
   pageindex:
-    "Hosted engine: documents are uploaded to PageIndex's servers and the chat agent reads them through the PageIndex MCP tools. Requires an API key; PDF, Office, text and Markdown formats.",
+    "Hosted document outlines only; passage-level retrieval and PageIndex MCP transport are unavailable in this build. Requires an API key; PDF, Office, text and Markdown formats.",
   graphrag:
     "Local knowledge-graph retrieval. Needs the optional dependency installed; indexing is LLM-heavy. Requires an active chat model and embedding model.",
   lightrag:
@@ -299,7 +301,7 @@ function ModeSelector({
         const desc = MODE_DESCRIPTIONS[`${provider.id}:${mode}`];
         return (
           <button
-            key={mode}
+            key={retrievalModeLabel(mode, t)}
             type="button"
             onClick={() => void pick(mode)}
             className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
@@ -310,7 +312,7 @@ function ModeSelector({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[12.5px] font-medium text-[var(--foreground)]">
-                {mode}
+                {retrievalModeLabel(mode, t)}
               </span>
               {pending === mode ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--muted-foreground)]" />
@@ -407,7 +409,7 @@ function LlamaIndexForm({
   }[] = [
     {
       id: "hybrid",
-      desc: "BM25 keyword + vector semantic retrieval, fused and re-ranked. More robust recall.",
+      desc: "BM25 keyword + vector semantic retrieval, combined with reciprocal rank fusion. No separate reranking model is used.",
     },
     {
       id: "vector",
@@ -427,7 +429,7 @@ function LlamaIndexForm({
             const active = form.retrieval_profile === p.id;
             return (
               <button
-                key={p.id}
+                key={retrievalModeLabel(p.id, t)}
                 type="button"
                 onClick={() => set({ retrieval_profile: p.id })}
                 className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
@@ -438,7 +440,7 @@ function LlamaIndexForm({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[12.5px] font-medium text-[var(--foreground)]">
-                    {p.id}
+                    {retrievalModeLabel(p.id, t)}
                   </span>
                   {active && (
                     <Check className="h-3.5 w-3.5 text-[var(--primary)]" />
@@ -808,7 +810,7 @@ function ResponseTypeSelect({
       >
         {RESPONSE_TYPE_PRESETS.map((p) => (
           <option key={p} value={p}>
-            {p}
+            {t(p)}
           </option>
         ))}
         {!known && <option value={value}>{value}</option>}
@@ -1331,7 +1333,7 @@ function CheckRow({
         )}
         {detail && (
           <div className="text-[11px] leading-snug text-[var(--muted-foreground)]">
-            {t(detail)}
+            {localizeUiText(detail, t)}
           </div>
         )}
       </div>
@@ -1485,7 +1487,7 @@ export default function EngineDetail({
               <StatusBadge status={status} />
             </div>
             <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">
-              {provider.description}
+              {localizeUiText(provider.description, t)}
             </p>
           </div>
         </div>

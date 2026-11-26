@@ -117,7 +117,7 @@ def test_pageindex_only_mounts_the_existing_rag_outline(monkeypatch, p1_runtime)
     assert pipeline._coexisting_rag_kbs(context) == [ref]
     assert _schema_for(pipeline, context, "rag")["parameters"]["properties"]["kb_name"][
         "enum"
-    ] == [ref]
+    ] == ["__subject__", ref]
     assert ref in pipeline._pageindex_docs
 
     note = pipeline._kb_system_note(context)
@@ -160,7 +160,7 @@ def test_mixed_global_subject_and_llamaindex_mounts_stay_separate(
     enum = _schema_for(pipeline, context, "rag")["parameters"]["properties"]["kb_name"][
         "enum"
     ]
-    assert enum == [pageindex_ref, llamaindex_ref, global_ref]
+    assert enum == ["__subject__", pageindex_ref, llamaindex_ref, global_ref]
 
     pageindex_note = pipeline._pageindex_system_note()
     assert pageindex_ref in pageindex_note

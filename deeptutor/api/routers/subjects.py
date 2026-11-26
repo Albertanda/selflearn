@@ -9,6 +9,7 @@ global knowledge center, but bound to ``data/subjects/<id>/knowledge_bases``.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 
@@ -29,7 +30,6 @@ from deeptutor.api.routers.knowledge import (
     ProgressTracker,
     _build_unique_task_id,
     get_task_stream_manager,
-    run_initialization_task,
 )
 from deeptutor.api.subject_route import SubjectRoute
 from deeptutor.knowledge.manager import KnowledgeBaseManager
@@ -39,6 +39,8 @@ from deeptutor.subjects import (
     grading,
     json_store,
     knowledge_points,
+    lectures,
+    material_catalog,
     store,
     subject_operations,
     uploads,
@@ -415,30 +417,36 @@ async def _upload_document_batch_inner(
             )
         store.upsert_knowledge_record(subject_id, record)
 
-    def _register_task(new_kb: bool) -> None:
-        """Queue the background job — inside the commit's rollback boundary."""
-        if new_kb:
-            background_tasks.add_task(
-                uploads.run_reserved_index_task,
-                kb_dir,
-                task_id,
-                run_initialization_task,
-                initializer,
-                task_id,
-            )
-            return
-        from deeptutor.api.routers.knowledge import run_reindex_task
+    prepare_job = {}
 
-        background_tasks.add_task(
-            uploads.run_reserved_index_task,
-            kb_dir,
-            task_id,
-            run_reindex_task,
-            plan.kb_name,
-            str(base_dir),
-            task_id,
-            "",
+    def _register_task(new_kb: bool) -> None:
+        from deeptutor.subjects import (
+            document_auto_repair,
+            document_policy,
+            material_manifest,
+            workbench_indexing,
         )
+        from deeptutor.subjects.learning import pipeline_runs
+        request_id = str(__import__('uuid').uuid4())
+        raw_files = material_manifest.source_files(kb_dir / 'raw')
+        selected = [r for r in raw_files if r['path'] in plan.names]
+        sources = [{'material_id': material_catalog.material_id_for(subject_id, plan.kb_type, r['path']),
+                    'material_revision': material_catalog.material_revision_for(subject_id, plan.kb_type, r['path'], r['sha256']),
+                    'sha256': r['sha256']} for r in selected]
+        ids = [r['material_id'] for r in sources]
+        policy = document_policy.resolve(subject_id, None)
+        result = workbench_indexing.queue_job(subject_id, kind='document_prepare', kb_name=plan.kb_name,
+            source_revision='none', source_set=sources, task_id=task_id,
+            materials_dir=str(uploads.materials_path(subject_id, plan.kb_type, create=False)),
+            expected_source_fingerprint=material_manifest.fingerprint(raw_files),
+            request_id=request_id, request_digest=material_catalog.request_digest('legacy_prepare', {'request':request_id}),
+            metadata={'intent':'prepare_only','intent_version':1,'pipeline_request_id':request_id,
+                      'pipeline_run_id':pipeline_runs.run_id_for(request_id,ids),'pipeline_material_ids':ids,
+                      'pipeline_auto_publish':new_kb,
+                      'auto_repair':{**document_auto_repair._dto({}),**policy,
+                          'status':'not_started' if policy['enabled'] else 'disabled'}})
+        prepare_job.update(result['job'])
+        background_tasks.add_task(workbench_indexing.run_index_job, subject_id, prepare_job['job_id'])
 
     try:
         with uploads.staging_root(subject_id) as staging:
@@ -464,20 +472,31 @@ async def _upload_document_batch_inner(
                     prepare_kb=_prepare_kb,
                     write_record=_write_record,
                     register_task=_register_task,
+                    commit_catalog=(
+                        lambda _result: material_catalog.sync_upload_from_disk(
+                            subject_id,
+                            kind=plan.kb_type,
+                            filenames=plan.names,
+                        )
+                    ),
                 ),
                 lease=lease,
             )
     except BaseException:
         uploads.discard_task_metadata(task_id)
+        if prepare_job.get('job_id'):
+            from deeptutor.subjects import workbench_jobs
+            workbench_jobs.complete_job(subject_id, prepare_job['job_id'], status='failed', phase='queue_failed',
+                error_code='workbench_storage_error', error_message='资料未发布，识别任务未启动。')
         raise
 
     # The reservation now owns the lease together with the background worker.
     lease.detach()
     return {
-        "operation": "index",
-        "message": (
-            f"已保存 {len(committed.names)} 个文件到科目知识库 '{plan.kb_name}'，正在建立索引。"
-        ),
+        "operation": "prepare",
+        "message": f"已保存 {len(committed.names)} 个文件，正在识别资料；索引需手动建立。",
+        "job": prepare_job,
+        "job_id": prepare_job.get('job_id'),
         "kb_name": plan.kb_name,
         "type": plan.kb_type,
         "files": committed.names,
@@ -512,13 +531,37 @@ async def subject_kb_query(
     if kb_name not in manager.list_knowledge_bases():
         raise HTTPException(status_code=404, detail=f"KB '{kb_name}' not found")
     status = manager.get_kb_status(kb_name) or {}
-    if status.get("status") not in ("ready",):
+    from deeptutor.subjects import index_publications
+    current_sources = index_publications.entries(subject_id, kb_name=kb_name)
+    if status.get("status") not in ("ready",) and not current_sources:
         raise HTTPException(
             status_code=409,
             detail=f"KB '{kb_name}' is not ready (status={status.get('status', 'unknown')})",
         )
+    # A deletion or invalidation must block search even when a best-effort KB
+    # banner write did not land.  The source-bound index marker is authoritative.
+    from deeptutor.subjects import material_manifest
+
+    kb_dir, _raw = uploads.kb_paths(subject_id, kb_name)
+    state = material_manifest.load_index_state(kb_dir, subject_id=subject_id, kb_name=kb_name)
+    if state is not None:
+        current = material_manifest.fingerprint(material_manifest.source_files(kb_dir / "raw"))
+        if (state.get("status") != "ready" or state.get("fingerprint") != current) and not current_sources:
+            raise HTTPException(status_code=409, detail="知识库索引已失效，请重建后再检索。")
     rag = RAGService(kb_base_dir=str(store.subject_kb_base_dir(subject_id)))
     result = await rag.search(query=query, kb_name=kb_name)
+    try:
+        from deeptutor.subjects import source_anchors
+
+        if isinstance(result, dict) and isinstance(result.get("sources"), list):
+            result = {
+                **result,
+                "sources": source_anchors.enrich_retrieval_sources(
+                    subject_id, result["sources"], kb_name=kb_name
+                ),
+            }
+    except Exception:
+        pass
     return {"query": query, "kb_name": kb_name, "result": result}
 
 
@@ -713,28 +756,110 @@ async def detect_exam_points(
     term: str = Form(""),
     source: str = Form("lecture"),
     auto_confirm: bool = Form(False),
+    lecture_id: str = Form(""),
+    raw_revision: str = Form(""),
+    clean_revision: str = Form(""),
+    selected_block_ids: str = Form(""),
     _: None = Depends(require_auth),
 ):
-    """Run exam-point detection over a lecture transcript (e.g. ASR text).
+    """Detect exam points, optionally backed by verified classroom source blocks.
 
-    The whole round is validated first and then saved in **one** transaction:
-    duplicates of an earlier detection are reused instead of appended, so two
-    runs over the same transcript do not grow the collection. Candidates are
-    stored unconfirmed unless ``auto_confirm``; validated ``explicit`` points are
-    confirmed. A model failure is never reported as ``detected=0``.
+    With ``lecture_id`` the server ignores any untrusted evidence path in the
+    client payload: it rebuilds the detection text from the current cleaned
+    revision and verifies every detected evidence quote against those blocks.
+    The legacy paste-only request keeps working and is explicitly
+    ``legacy_unlocated``.
     """
     _require_subject(subject_id)
-    if not transcript.strip():
+    source_refs: list[dict] = []
+    bound_lecture_id = lecture_id.strip()
+    if bound_lecture_id:
+        try:
+            detail = lectures.get_lecture_detail(subject_id, bound_lecture_id)
+        except Exception as exc:
+            code = getattr(getattr(exc, "code", None), "value", "")
+            if code == "lecture_not_found":
+                raise HTTPException(status_code=404, detail="课堂不存在") from None
+            if code in ("revision_conflict", "source_unavailable", "source_changed"):
+                raise HTTPException(status_code=409, detail="课堂来源已变化，请刷新后重试。") from None
+            raise
+        current_raw = str(detail["lecture"]["raw_revision"])
+        current_clean = str(detail["lecture"].get("clean_revision") or "")
+        if not current_clean:
+            raise HTTPException(status_code=409, detail="课堂尚无已确认的清洗稿，不能带来源检测考点。")
+        if raw_revision and raw_revision != current_raw:
+            raise HTTPException(status_code=409, detail="课堂原文版本已变化，请刷新后重试。")
+        if clean_revision and clean_revision != current_clean:
+            raise HTTPException(status_code=409, detail="课堂清洗稿版本已变化，请刷新后重试。")
+        clean = lectures.get_clean_record(subject_id, bound_lecture_id, current_clean)
+        ids: list[str] = []
+        if selected_block_ids.strip():
+            try:
+                value = json.loads(selected_block_ids)
+            except Exception:
+                raise HTTPException(status_code=400, detail="selected_block_ids 必须是 JSON 数组。") from None
+            if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+                raise HTTPException(status_code=400, detail="selected_block_ids 必须是字符串数组。")
+            ids = value
+        else:
+            ids = [str(block["id"]) for block in lectures.detection_blocks(clean)] if clean.get("user_edited") else list(clean.get("selected_block_ids") or [])
+        if not ids:
+            raise HTTPException(status_code=409, detail="未选择用于考点检测的课堂原文块。")
+        _row, source_refs = lectures.validate_source_refs(
+            subject_id,
+            lecture_id=bound_lecture_id,
+            raw_revision=current_raw,
+            clean_revision=current_clean,
+            selected_block_ids=ids,
+        )
+        imported = lectures.find_import_material(subject_id, bound_lecture_id)
+        if imported is not None and imported.get("import_clean_revision") == current_clean:
+            for ref in source_refs:
+                ref["material_id"] = str(imported["material_id"])
+                ref["material_revision"] = str(imported["revision"])
+        block_by_id = {str(block["id"]): block for block in lectures.detection_blocks(clean)}
+        transcript = "\n\n".join(str(block_by_id[item]["text"]) for item in ids if item in block_by_id)
+        if not transcript.strip():
+            raise HTTPException(status_code=409, detail="课堂原文块为空，不能检测考点。")
+    elif not transcript.strip():
         raise HTTPException(status_code=400, detail="transcript is required")
     from deeptutor.subjects import exam_detection
 
     result = await exam_detection.detect_points(transcript, term=term, source=source)
+    points = []
+    for point in result["points"]:
+        candidate = dict(point)
+        if bound_lecture_id:
+            evidence = str(candidate.get("evidence") or "").strip()
+            matches = [ref for ref in source_refs if evidence and evidence in str(ref.get("quote") or "")]
+            if not matches:
+                raise HTTPException(
+                    status_code=409,
+                    detail="考点证据无法定位到当前课堂原文块，未保存本轮考点。",
+                )
+            candidate["source_refs"] = matches
+            candidate["source_status"] = "verified"
+            candidate["lecture_id"] = bound_lecture_id
+        else:
+            candidate["source_refs"] = []
+            candidate["source_status"] = "legacy_unlocated"
+        points.append(candidate)
+    def validate_detection_source() -> None:
+        # Called inside the same short transaction that stores the points;
+        # never keep a file lock across an awaited model request.
+        state = lectures._read_state(subject_id)
+        row = next((item for item in (state or {}).get("lectures", []) if item.get("lecture_id") == bound_lecture_id), {})
+        if row.get("raw_revision") != current_raw or row.get("clean_revision") != current_clean:
+            raise HTTPException(status_code=409, detail="课堂来源已变化，本轮考点未保存。")
+
+    source_check = {"validate_source": validate_detection_source} if bound_lecture_id else {}
     stored = exam_points.upsert_detected(
         subject_id,
-        result["points"],
+        points,
         term=term,
         source=source,
         auto_confirm=auto_confirm,
+        **source_check,
     )
     return {
         "version": result["version"],

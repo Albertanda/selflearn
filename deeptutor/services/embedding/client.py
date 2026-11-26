@@ -3,21 +3,109 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import contextvars
+import hashlib
+import json
 import logging
+from pathlib import Path
 import threading
 from typing import Any, Dict, List, Optional
 
 from deeptutor.services.config.embedding_endpoint import (
+    EMBEDDING_PROTOCOL_COMPATIBLE,
+    dashscope_embedding_protocol,
     redact_embedding_endpoint_for_display,
 )
 from deeptutor.services.config.provider_runtime import (
     EMBEDDING_PROVIDERS,
     embedding_endpoint_validation_error,
 )
+from deeptutor.services.file_io import atomic_write_json
 
 from .adapters import ADAPTER_BACKENDS, BaseEmbeddingAdapter, EmbeddingRequest
 from .config import EmbeddingConfig, get_embedding_config
 from .validation import validate_embedding_batch
+
+EMBEDDING_CACHE_VERSION = "sl03-embedding-cache-v2"
+#: Set only by the subject retrieval worker for its own indexing run.  A
+#: provider-global cache would cross authorization scopes; a context variable
+#: keeps the cache local to one subject/KB and one indexing job.
+_INDEX_CACHE_ROOT: contextvars.ContextVar[Path | None] = contextvars.ContextVar(
+    "deeptutor_index_embedding_cache_root", default=None
+)
+_INDEX_CACHE_STATS: contextvars.ContextVar[dict[str, int] | None] = contextvars.ContextVar(
+    "deeptutor_index_embedding_cache_stats", default=None
+)
+
+
+def set_index_embedding_cache(root: str | Path) -> tuple[contextvars.Token, contextvars.Token]:
+    """Enable the scoped embedding cache for this task/thread context."""
+    path = Path(root)
+    stats = {
+        "hits": 0,
+        "misses": 0,
+        "wire_batches": 0,
+        "wire_texts": 0,
+        "stored_vectors": 0,
+    }
+    return _INDEX_CACHE_ROOT.set(path), _INDEX_CACHE_STATS.set(stats)
+
+
+def reset_index_embedding_cache(token: tuple[contextvars.Token, contextvars.Token]) -> None:
+    root_token, stats_token = token
+    _INDEX_CACHE_ROOT.reset(root_token)
+    _INDEX_CACHE_STATS.reset(stats_token)
+
+
+def current_index_embedding_cache_path() -> Path | None:
+    return _INDEX_CACHE_ROOT.get()
+
+
+def index_embedding_cache_stats() -> dict[str, int]:
+    stats = _INDEX_CACHE_STATS.get()
+    return dict(stats or {})
+
+
+def _digest(value: Any) -> str:
+    encoded = json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _cache_namespace(config: EmbeddingConfig, input_type: str | None) -> str:
+    from deeptutor.services.rag.embedding_signature import signature_from_config
+
+    # Custom gateways may route by header or credential. Persist only the opaque digest.
+    return _digest([EMBEDDING_CACHE_VERSION, signature_from_config(config).hash(),
+                    config.provider_name, config.protocol, config.send_dimensions, input_type,
+                    config.api_key, config.extra_headers])
+
+
+def _vector_path(root: Path, namespace: str, key: str) -> Path:
+    from deeptutor.subjects.json_store import confined
+
+    return confined(root, root / namespace / key[:2] / f"{key}.json")
+
+
+def _load_vector(path: Path, key: str, expected_dim: int | None) -> list[float] | None:
+    try:
+        if not path.is_file() or path.stat().st_size > 2 * 1024 * 1024:
+            return None
+        row = json.loads(path.read_text(encoding="utf-8"))
+        vector, = validate_embedding_batch([row["vector"]], expected_count=1)
+        if ((expected_dim and len(vector) != expected_dim)
+                or row["checksum"] != _digest([key, vector])):
+            return None
+        return vector
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
+class EmbeddingConfigurationError(ValueError):
+    """Typed pre-request configuration/protocol failure.
+
+    The message is for server logs; workbench projections use a fixed public
+    category and never copy this text.
+    """
 
 
 def _resolve_adapter_class(binding: str) -> type[BaseEmbeddingAdapter]:
@@ -34,6 +122,24 @@ def _resolve_adapter_class(binding: str) -> type[BaseEmbeddingAdapter]:
             f"No adapter registered for backend '{spec.adapter}' (binding='{binding}')"
         )
     return cls
+
+
+def _resolve_configured_adapter_class(
+    binding: str, protocol: str
+) -> type[BaseEmbeddingAdapter]:
+    """Resolve provider identity plus its wire protocol.
+
+    The one-argument ``_resolve_adapter_class`` remains the provider lookup
+    seam used by existing tests and callers. Aliyun's compatible protocol is a
+    separate route, not a different provider: it uses the OpenAI-compatible
+    adapter while ``binding``/``provider_name`` stay ``aliyun``.
+    """
+    provider = (binding or "").strip().lower()
+    if provider == "aliyun" and protocol == EMBEDDING_PROTOCOL_COMPATIBLE:
+        cls = ADAPTER_BACKENDS.get("openai_compat")
+        if cls is not None:
+            return cls
+    return _resolve_adapter_class(binding)
 
 
 class EmbeddingClient:
@@ -85,15 +191,22 @@ class EmbeddingClient:
         self.config = config or get_embedding_config()
         self.logger = logging.getLogger(__name__)
         endpoint = self.config.effective_url or self.config.base_url
-        problem = embedding_endpoint_validation_error(self.config.binding, endpoint)
+        protocol = self.config.protocol
+        if self.config.binding == "aliyun" and endpoint:
+            protocol = dashscope_embedding_protocol(endpoint, provider=self.config.binding)
+        problem = embedding_endpoint_validation_error(
+            self.config.binding, endpoint, self.config.model
+        )
         if problem:
             displayed_endpoint = redact_embedding_endpoint_for_display(endpoint)
-            raise ValueError(
+            raise EmbeddingConfigurationError(
                 f"{problem} Current Settings endpoint is {displayed_endpoint!r}. "
                 "DeepTutor sends embedding requests to the Settings URL exactly; "
                 "update the visible Endpoint URL instead of relying on hidden path appending."
             )
-        adapter_class = _resolve_adapter_class(self.config.binding)
+        adapter_class = _resolve_configured_adapter_class(
+            self.config.binding, protocol
+        )
         self.adapter = adapter_class(
             {
                 "api_key": self.config.api_key,
@@ -107,8 +220,9 @@ class EmbeddingClient:
             }
         )
         self.logger.info(
-            f"Initialized embedding client with {self.config.binding} adapter "
-            f"(model: {self.config.model}, dimensions: {self.config.dim})"
+            f"Initialized embedding client with {self.config.binding} provider "
+            f"using the {protocol} protocol (model: {self.config.model}, "
+            f"dimensions: {self.config.dim})"
         )
 
     async def embed(
@@ -117,8 +231,16 @@ class EmbeddingClient:
         progress_callback=None,
         *,
         input_type: str | None = None,
+        cache: bool = True,
     ) -> List[List[float]]:
-        """Embed text batches, optionally identifying their retrieval role."""
+        """Embed text batches, optionally identifying their retrieval role.
+
+        The scoped indexing cache avoids a provider call for byte-identical
+        chunks that were already validated under the same model/dimension/
+        algorithm.  Query embeddings are never cached.  A cache read or write
+        failure degrades to a normal provider call; it never turns into a
+        successful result on its own.
+        """
         if not texts:
             return []
 
@@ -141,13 +263,46 @@ class EmbeddingClient:
                 f"Clamped batch_size {self.config.batch_size} -> {batch_size} "
                 f"(provider '{self.config.binding}' max={provider_max})"
             )
-        all_embeddings: List[List[float]] = []
         batch_delay = self.config.batch_delay
-        expected_dim: int | None = None
 
-        total_batches = (len(texts) + batch_size - 1) // batch_size
-        for i, start in enumerate(range(0, len(texts), batch_size)):
-            batch = texts[start : start + batch_size]
+        # The connectivity probe must always reach the provider: a cached
+        # "OK" would hide a now-unreachable endpoint.  Existing test doubles
+        # also implement the historical ``embed(texts, ...)`` signature only.
+        is_connectivity_probe = texts == ["connectivity test"]
+        cache_root = (
+            _INDEX_CACHE_ROOT.get()
+            if cache and not is_connectivity_probe and input_type != "search_query"
+            else None
+        )
+        stats = _INDEX_CACHE_STATS.get() if cache_root else None
+        namespace = _cache_namespace(self.config, input_type) if cache_root else None
+        expected_dim = (self.config.dim or None) if cache_root else None
+        result: list[list[float] | None] = [None] * len(texts)
+        misses: list[tuple[int, str, str]] = []
+        positions: dict[str, list[int]] = {}
+        for index, text in enumerate(texts):
+            if cache_root is None:
+                misses.append((index, "", text))
+                continue
+            key = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            if key in positions:
+                positions[key].append(index)
+                continue
+            positions[key] = [index]
+            cached = _load_vector(_vector_path(cache_root, namespace, key), key, expected_dim)
+            if cached is None:
+                misses.append((index, key, text))
+            else:
+                expected_dim = len(cached)
+                result[index] = cached
+                stats["hits"] += 1
+
+        total_batches = (len(misses) + batch_size - 1) // batch_size
+        if stats is not None:
+            stats["misses"] = int(stats.get("misses") or 0) + len(misses)
+        for i, start in enumerate(range(0, len(misses), batch_size)):
+            batch_rows = misses[start : start + batch_size]
+            batch = [row[2] for row in batch_rows]
             request = EmbeddingRequest(
                 texts=batch,
                 model=self.config.model,
@@ -170,6 +325,9 @@ class EmbeddingClient:
                         if elapsed < batch_delay:
                             await asyncio.sleep(batch_delay - elapsed)
                     EmbeddingClient._last_request_monotonic = _mono()
+                    if stats is not None:
+                        stats["wire_batches"] = int(stats.get("wire_batches") or 0) + 1
+                        stats["wire_texts"] = int(stats.get("wire_texts") or 0) + len(batch)
                     response = await self.adapter.embed(request)
             except Exception as exc:
                 # Capture batch context so the task log stream / KB diagnostics
@@ -207,8 +365,15 @@ class EmbeddingClient:
                     f"got {batch_dim} in batch {i + 1}/{total_batches}. "
                     "Use a single embedding model/dimension and re-index the knowledge base."
                 )
-
-            all_embeddings.extend(validated)
+            for (index, key, _text), vector in zip(batch_rows, validated):
+                result[index] = vector
+                if cache_root is not None:
+                    path = _vector_path(cache_root, namespace, key)
+                    try:
+                        atomic_write_json(path, {"vector": vector, "checksum": _digest([key, vector])})
+                        stats["stored_vectors"] += 1
+                    except OSError:
+                        self.logger.warning("Could not persist scoped embedding vector", exc_info=True)
 
             # Report progress after each batch
             if progress_callback:
@@ -221,11 +386,17 @@ class EmbeddingClient:
             if i < total_batches - 1 and batch_delay > 0:
                 await asyncio.sleep(batch_delay)
 
+        for indices in positions.values():
+            for index in indices[1:]:
+                result[index] = result[indices[0]]
+        completed = [row for row in result if row is not None]
+        if len(completed) != len(texts):
+            raise ValueError("Embedding provider returned an incomplete result set")
         self.logger.debug(
-            f"Generated {len(all_embeddings)} embeddings using "
+            f"Generated {len(completed)} embeddings using "
             f"{self.config.binding} (batch_size={batch_size})"
         )
-        return all_embeddings
+        return completed
 
     def supports_multimodal_contents(self) -> bool:
         """Return whether the configured adapter/model accepts multimodal contents."""
@@ -317,7 +488,12 @@ _client: Optional[EmbeddingClient] = None
 
 def get_embedding_client(config: Optional[EmbeddingConfig] = None) -> EmbeddingClient:
     global _client
-    resolved_config = config or get_embedding_config()
+    try:
+        resolved_config = config or get_embedding_config()
+    except EmbeddingConfigurationError:
+        raise
+    except ValueError as exc:
+        raise EmbeddingConfigurationError(str(exc)) from exc
     if _client is None or _client.config != resolved_config:
         _client = EmbeddingClient(resolved_config)
     return _client

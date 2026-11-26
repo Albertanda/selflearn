@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText, retrievalModeLabel } from "@/lib/localize-ui";
+
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -165,12 +167,12 @@ export default function KnowledgeHome({
                     <EngineStatusBadge status={status} />
                   </div>
                   <p className="line-clamp-2 text-[11.5px] leading-snug text-[var(--muted-foreground)]">
-                    {p.description}
+                    {localizeUiText(p.description, t)}
                   </p>
                   <div className="mt-auto flex items-center gap-2 pt-1 text-[11px] text-[var(--muted-foreground)]">
                     {p.modes && p.modes.length > 0 && p.default_mode && (
                       <span className="rounded-full border border-[var(--border)] px-1.5 py-0.5 font-mono">
-                        {p.default_mode}
+                        {retrievalModeLabel(p.default_mode, t)}
                       </span>
                     )}
                     {count > 0 && <span>{t("{{count}} KB", { count })}</span>}

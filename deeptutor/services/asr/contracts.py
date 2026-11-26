@@ -186,6 +186,9 @@ def media_chunk_cap(config: STTConfig) -> tuple[int, int]:
     180 s profile.
     """
     from deeptutor.services.voice.config import STT_QWEN_CHAT
+    if config.adapter == "deepseek" and config.request_style == "deepseek_asr":
+        from deeptutor.services.voice.adapters.deepseek import MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS
+        return MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS
     if config.adapter == "qwen_asr" and config.request_style == STT_QWEN_CHAT:
         from deeptutor.services.voice.adapters.qwen_asr import (
             QWEN_MAX_AUDIO_BYTES,

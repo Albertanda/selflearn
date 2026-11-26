@@ -151,8 +151,10 @@ Source extras (.[ extra ], defined in pyproject.toml):
   It rejects caller `--home`/`--home=` and makes missing venv/CLI a named failure.
   `deeptutor/runtime/home.py` itself still falls back to cwd when no explicit
   home/env is supplied; do not describe that global behavior as fixed.
-- Document upload (`index`) and audio upload (`transcribe`) are different: audio
-  transcripts go to `materials/lecture` and do not auto-build an index.
+- Document upload (`prepare`) and audio upload (`transcribe`) are different.
+  Documents are parsed and made previewable; audio transcripts go to
+  `materials/lecture`. Upload and lecture import do not auto-build retrieval or
+  learning indexes. Index construction requires an explicit user action.
   Image coverage that is unmeasured/skipped must not be reported as complete.
   Knowledge points without attempt evidence are `mastery=null` / unassessed.
   Subject export excludes chat history and offers no import/restore.

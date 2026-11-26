@@ -75,7 +75,7 @@ export default function SubjectSelector({
       >
         <BookOpen size={13} strokeWidth={1.8} />
         <span className="max-w-[9rem] truncate">
-          {current ? current.name : t("无科目", "无科目")}
+          {current ? current.name : t("No subject")}
         </span>
         <ChevronDown size={12} />
       </button>
@@ -91,7 +91,7 @@ export default function SubjectSelector({
             className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-black/5"
           >
             <span className="truncate text-muted-foreground">
-              {t("无科目", "No subject")}
+              {t("No subject")}
             </span>
             {!current && <Check size={14} className="text-emerald-600" />}
           </button>

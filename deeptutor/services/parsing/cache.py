@@ -11,6 +11,10 @@ lands in a different signature dir and re-parses. Layout::
         <stem>_content_list.json   # optional (engines that emit structure)
         images/                    # optional
 
+A repaired same-signature result is stored in an immutable signature-rev-*
+folder. An atomically written signature.current.json selects it, retaining the
+previous directory for readers and recovery. ``lookup`` resolves that choice.
+
 ``load_ir`` turns such a dir back into ``(markdown, blocks, asset_dir)``,
 mirroring the question extractor's loader but free of stdout side effects so
 both it and the engines share one loader.
@@ -25,6 +29,7 @@ import logging
 from pathlib import Path
 import shutil
 from typing import Any, Optional
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +59,42 @@ def is_ready(workdir: Optional[Path]) -> bool:
 def lookup(cache_root: Path, source_hash: str, sig_hash: str) -> Optional[Path]:
     """Return a ready cache dir for the key, or ``None`` on miss."""
     target = signature_dir(cache_root, source_hash, sig_hash)
+    pointer = target.parent / f"{sig_hash}.current.json"
+    if pointer.is_file():
+        try:
+            name = json.loads(pointer.read_text(encoding="utf-8"))["generation"]
+            if not isinstance(name, str) or Path(name).name != name or not name.startswith(sig_hash + "-rev-"):
+                return None
+            target = target.parent / name
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
     return target if is_ready(target) else None
+
+
+def publish_generation(cache_root: Path, parsed: Any) -> Path:
+    """Publish immutable replacement bytes before atomically selecting them.
+
+    The caller holds the per-source/signature lock. Old generations stay
+    readable even when moving the new result or writing its pointer fails.
+    """
+    from deeptutor.subjects import json_store
+
+    target = signature_dir(cache_root, parsed.source_hash, parsed.parser_signature)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        parsed.workdir.replace(target)
+        return target
+    generation = target.with_name(target.name + "-rev-" + uuid.uuid4().hex)
+    parsed.workdir.replace(generation)
+    try:
+        json_store.atomic_write_object(
+            target.parent / f"{parsed.parser_signature}.current.json",
+            {"generation": generation.name},
+        )
+    except Exception:
+        shutil.rmtree(generation)
+        raise
+    return generation
 
 
 def reserve(cache_root: Path, source_hash: str, sig_hash: str) -> Path:

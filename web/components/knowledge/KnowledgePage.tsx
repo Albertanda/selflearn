@@ -1,5 +1,7 @@
 "use client";
 
+import { localizeUiText } from "@/lib/localize-ui";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -211,7 +213,7 @@ export default function KnowledgePage() {
     <div className="flex h-full flex-col bg-[var(--background)]">
       {error && (
         <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-          <span className="truncate">{error}</span>
+          <span className="truncate">{localizeUiText(error, t)}</span>
           <div className="flex items-center gap-2">
             <button
               type="button"

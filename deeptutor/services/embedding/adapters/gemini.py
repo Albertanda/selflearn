@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 import httpx
 
+from deeptutor.services.embedding.metering import post_embedding
+
 from deeptutor.services.config.embedding_endpoint import (
     GEMINI_API_HOST,
     SENSITIVE_ENDPOINT_QUERY_KEYS,
@@ -211,7 +213,7 @@ class GeminiEmbeddingAdapter(OpenAICompatibleEmbeddingAdapter):
                     timeout=timeout,
                     verify=not disable_ssl_verify_enabled(),
                 ) as client:
-                    response = await client.post(url, json=payload, headers=headers)
+                    response = await post_embedding(client, url, json=payload, headers=headers)
                 if response.status_code == 429:
                     try:
                         retry_after = float(response.headers.get("Retry-After", 0))

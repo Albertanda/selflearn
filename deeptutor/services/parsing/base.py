@@ -34,6 +34,12 @@ class Parser(Protocol):
     Concrete engines also expose a ``classmethod is_available() -> bool`` (probed
     by the factory before instantiation); it is intentionally not part of the
     instance Protocol.
+
+    Two optional hooks are deliberately *not* required of every engine:
+    ``supported_formats_for(config)`` returns the formats of the resolved
+    backend, and ``resolve_config_override(request)`` builds a frozen per-call
+    config. ParseService falls back to ``supported_formats()`` and the resolved
+    global config when an engine does not implement them.
     """
 
     name: str

@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "version": "dq04-benchmark-v1",
+  "frozen_on": "2026-11-18",
+  "sources": {
+    "group-1.png": {
+      "sha256": "a8b9e21c426f2fb097c116f2b7f24414104d0c56ab7586643bd2dea0ead225b9",
+      "bytes": 3744,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    },
+    "group-2.png": {
+      "sha256": "a3a1e52bb1926b19f5332408139a3397c8eb53c8cfa11a1d2ec2bf0598629dd6",
+      "bytes": 3830,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    },
+    "group-3.png": {
+      "sha256": "5472c8a99879eee4a5c878976ea89186c4a674b56d747ede50692131897e161e",
+      "bytes": 3841,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    },
+    "group-4.png": {
+      "sha256": "0beec27075fe810bd575ac702a139bc25b4cb351be5cb033d386f8a17ae8fe03",
+      "bytes": 3700,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    },
+    "group-5.png": {
+      "sha256": "46a9660adab328de813cc3a5c828684147bc6cdd39c87b164713da789c5cb80f",
+      "bytes": 3834,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    },
+    "group-6.png": {
+      "sha256": "f714a9659e386060e4fbb47caedb4fdea5a01c78347a875bbd4b823697540b1e",
+      "bytes": 3856,
+      "purpose": "synthetic source image for coverage benchmark; region text is the independent annotation, image is reviewable"
+    }
+  },
+  "split": {
+    "development": [
+      "dev_normal",
+      "dev_short_legal",
+      "dev_math_subscript",
+      "dev_condition",
+      "dev_chem_unit",
+      "dev_table",
+      "dev_code"
+    ],
+    "holdout": [
+      "holdout_normal",
+      "holdout_short_legal",
+      "holdout_math_condition",
+      "holdout_fragment",
+      "holdout_wrong_symbol",
+      "holdout_scanned",
+      "holdout_source_error"
+    ]
+  },
+  "cases_file": "dq04_cases.json",
+  "cases_sha256": "60879d16927e6a591b12e4ba8151291c4f4a4eb7bd8f234d8dd62ad354b2349d",
+  "labels_sha256": "8ade252933b2c31706df7788785d0b67be29994ba81b09c1fe6dda056e4eae96",
+  "annotation": {
+    "method": "worker-authored synthetic benchmark; labels/split frozen before product scoring",
+    "annotator": "worker (not independent human gold)",
+    "disagreement": "holdout failures are retained, not relabeled",
+    "independent_holdout": true
+  }
+}

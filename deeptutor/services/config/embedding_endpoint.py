@@ -90,6 +90,13 @@ def _gemini_endpoint_with_model(endpoint: str, model: str) -> str:
 
 
 EMBEDDING_PROVIDER_ALIASES = {
+    # Embeddings have their own provider namespace. The shared LLM registry maps
+    # ``aliyun`` to ``dashscope``; applying that here silently dropped the
+    # native Aliyun adapter and fell through to OpenAI.
+    "aliyun": "aliyun",
+    "dashscope": "aliyun",
+    "alibaba": "aliyun",
+    "bailian": "aliyun",
     "google": "gemini",
     "huggingface": "custom",
     "lm_studio": "vllm",
@@ -107,7 +114,14 @@ EMBEDDING_PROVIDER_LABELS = {
     "siliconflow": "SiliconFlow",
     "ollama": "Ollama",
     "cohere": "Cohere",
+    "aliyun": "Aliyun DashScope",
 }
+
+#: Wire contract is independent of provider identity. ``provider_name`` says
+#: whose account/API this is; ``protocol`` says which request shape is used.
+EMBEDDING_PROTOCOL_NATIVE = "native"
+EMBEDDING_PROTOCOL_COMPATIBLE = "compatible"
+EMBEDDING_PROTOCOLS = (EMBEDDING_PROTOCOL_NATIVE, EMBEDDING_PROTOCOL_COMPATIBLE)
 
 EMBEDDING_PROVIDER_DEFAULT_ENDPOINTS = {
     "openai": "https://api.openai.com/v1/embeddings",
@@ -161,10 +175,58 @@ def is_dashscope_multimodal_embedding_model(model: str | None) -> bool:
 
 
 def dashscope_embedding_endpoint(model: str | None) -> str:
-    """Return the native DashScope embedding endpoint the SDK will POST to."""
+    """Return the native DashScope embedding endpoint for *model*."""
     if is_dashscope_multimodal_embedding_model(model):
         return DASHSCOPE_MULTIMODAL_EMBEDDING_ENDPOINT
     return DASHSCOPE_TEXT_EMBEDDING_ENDPOINT
+
+
+def dashscope_native_model_kind(endpoint: str | None) -> str | None:
+    """Return ``text``/``multimodal`` for a native DashScope endpoint URL.
+
+    A custom gateway may preserve the native path behind a prefix, so only the
+    path suffix is significant. A URL that is not a native DashScope surface is
+    not classified here.
+    """
+    path = urlparse(str(endpoint or "")).path.rstrip("/").lower()
+    if path.endswith("/multimodal-embedding/multimodal-embedding"):
+        return "multimodal"
+    if path.endswith("/text-embedding/text-embedding"):
+        return "text"
+    return None
+
+
+def is_dashscope_compatible_endpoint(endpoint: str | None) -> bool:
+    """Whether *endpoint* is an explicit OpenAI-compatible DashScope URL."""
+    path = urlparse(str(endpoint or "")).path.rstrip("/").lower()
+    return "/compatible-mode/" in path and path.endswith("/embeddings")
+
+
+def dashscope_embedding_protocol(
+    endpoint: str | None,
+    *,
+    provider: str | None = "aliyun",
+) -> str:
+    """Return the wire protocol for an Aliyun embedding profile.
+
+    Native paths are recognized by shape. An explicitly configured URL that is
+    neither native nor the documented compatible surface is still treated as an
+    OpenAI-compatible gateway: the user's exact URL is kept and never rewritten
+    to the native route. A blank URL means the provider default, which is
+    native.
+    """
+    if canonical_embedding_provider_name(provider) != "aliyun":
+        return EMBEDDING_PROTOCOL_COMPATIBLE
+    url = str(endpoint or "").strip()
+    if not url:
+        return EMBEDDING_PROTOCOL_NATIVE
+    if dashscope_native_model_kind(url) is not None:
+        return EMBEDDING_PROTOCOL_NATIVE
+    return EMBEDDING_PROTOCOL_COMPATIBLE
+
+
+def expected_dashscope_native_kind(model: str | None) -> str:
+    return "multimodal" if is_dashscope_multimodal_embedding_model(model) else "text"
 
 
 def canonical_embedding_provider_name(name: str | None) -> str:
@@ -199,6 +261,10 @@ def normalize_embedding_endpoint_for_display(
     if not url:
         if provider_name == "gemini":
             return gemini_default_embedding_endpoint(model)
+        if provider_name == "aliyun":
+            # A new profile with no URL gets the native surface for its model.
+            # An explicitly saved compatible URL below is preserved verbatim.
+            return dashscope_embedding_endpoint(model)
         return EMBEDDING_PROVIDER_DEFAULT_ENDPOINTS.get(provider_name, "")
 
     trimmed = url.rstrip("/")
@@ -242,8 +308,18 @@ def normalize_embedding_endpoint_for_display(
     return url
 
 
-def embedding_endpoint_validation_error(provider: str | None, base_url: str | None) -> str | None:
-    """Validate that known providers use the exact endpoint path shown to users."""
+def embedding_endpoint_validation_error(
+    provider: str | None,
+    base_url: str | None,
+    model: str | None = None,
+) -> str | None:
+    """Validate that known providers use a request surface matching *model*.
+
+    For Aliyun, a native text URL paired with a multimodal model (or the
+    reverse) is rejected before any HTTP call. The compatible URL is accepted
+    only at its documented ``/embeddings`` path; a custom gateway URL is left
+    untouched but still has to look like embeddings.
+    """
     provider_name = canonical_embedding_provider_name(provider)
     url = str(base_url or "").strip()
     if not url:
@@ -259,6 +335,27 @@ def embedding_endpoint_validation_error(provider: str | None, base_url: str | No
             return (
                 "Gemini embedding endpoint must end with /embeddings "
                 "or use /models/{model}:batchEmbedContents."
+            )
+    elif provider_name == "aliyun":
+        native_kind = dashscope_native_model_kind(url)
+        if native_kind is not None:
+            expected = expected_dashscope_native_kind(model)
+            if native_kind != expected:
+                endpoint_name = (
+                    "text-embedding/text-embedding"
+                    if expected == "text"
+                    else "multimodal-embedding/multimodal-embedding"
+                )
+                return (
+                    f"Aliyun model {model or '<unknown>'!r} uses the {expected} "
+                    f"embedding surface, but the saved native endpoint is the "
+                    f"{native_kind} surface. Use the /{endpoint_name} endpoint "
+                    "or switch to the compatible /compatible-mode/v1/embeddings URL."
+                )
+        elif not is_dashscope_compatible_endpoint(url) and not path.endswith("/embeddings"):
+            return (
+                "Aliyun compatible embedding endpoint must end with /embeddings "
+                "(for example .../compatible-mode/v1/embeddings)."
             )
     elif provider_name in EMBEDDING_PROVIDERS_REQUIRING_EMBEDDINGS_PATH:
         if not path.endswith("/embeddings"):

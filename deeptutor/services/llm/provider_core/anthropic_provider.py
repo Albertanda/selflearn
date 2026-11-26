@@ -485,6 +485,7 @@ class AnthropicProvider(LLMProvider):
         tool_choice: str | dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> LLMResponse:
+        on_wire_send = extra_kwargs.pop("_on_wire_send", None)
         kwargs = self._build_kwargs(
             messages,
             tools,
@@ -498,6 +499,8 @@ class AnthropicProvider(LLMProvider):
             extra_kwargs.pop(key, None)
         kwargs.update({k: v for k, v in extra_kwargs.items() if v is not None})
         try:
+            if on_wire_send is not None:
+                on_wire_send()
             response = await self._client.messages.create(**kwargs)
             return self._parse_response(response)
         except Exception as e:

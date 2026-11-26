@@ -940,6 +940,8 @@ async def _fetch_catalog(
         )
     )
     budget = _Budget(time.monotonic() + REFRESH_DEADLINE_SECONDS)
+    if adapter == "deepseek_tools":
+        return FetchOutcome(models=[p.to_discovered() for p in presets_for(service, adapter)], complete=True, remote=False)
     if adapter == "aliyun":
         return await fetch_aliyun(
             connection, service, client_factory=factory, budget=budget, now=now

@@ -1,13 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 
+import SubjectHeader from "@/components/subjects/SubjectHeader";
+import SubjectSummaryPanel, { type SubjectProfile } from "@/components/subjects/SubjectSummaryPanel";
+import { SubjectUiProvider, useSubjectUi } from "@/components/subjects/SubjectUiContext";
+import LessonWorkspace from "@/components/subjects/lectures/LessonWorkspace";
+import ExamPointsPanel, { type ExamPoint } from "@/components/subjects/lectures/ExamPointsPanel";
+import MaterialsWorkbench from "@/components/subjects/materials/MaterialsWorkbench";
+import StudyIndexPanel from "@/components/subjects/study-index/StudyIndexPanel";
+import CourseOutline, { type CourseFilter } from "@/components/subjects/learning/CourseOutline";
+import WrongBookPanel, { type WrongEntry } from "@/components/subjects/wrongbook/WrongBookPanel";
+import { useSubjectDraft, useSubjectMemory } from "@/hooks/useSubjectUiState";
 import { apiFetch } from "@/lib/api";
 import {
-  EXPORT_SCOPE_NOTE,
+  SUBJECT_TAB_KEYS,
+  SubjectLocation,
+  decodeSubjectId,
+  parseSubjectLocation,
+  sameSubjectLocation,
+  subjectHref,
+  subjectSearchNeedsReplace,
+  withSummarySection,
+} from "@/lib/subject-ui-navigation";
+import { draftKey } from "@/lib/subject-ui-state";
+import type { CourseNode } from "@/lib/subject-learning";
+import {
   archiveEntryAction,
   confirmExamPointAction,
   detectExamPointsAction,
@@ -18,69 +38,52 @@ import {
   recordAttemptAction,
   saveProfileAction,
 } from "@/lib/subject-results";
-import AsrJobPanel from "@/components/subjects/AsrJobPanel";
 
-type WrongEntry = {
-  id: string;
-  kp: string;
-  question: string;
-  answer: string;
-  status: string;
-  mastery: number;
-  attempts: { correct: boolean }[];
-  archived: boolean;
-};
-
-type ExamPoint = {
-  id: string;
-  content: string;
-  level: string;
-  evidence: string;
-  kp: string;
-  term: string;
-  confirmed: boolean;
-};
-
-type KnowledgeRecord = {
-  kb_name: string;
-  type: string;
-  status: { status: string; progress?: { message?: string } };
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  repeated: "反复错",
-  missed: "错过",
-  basic: "基本掌握",
-  mastered: "已掌握",
-  untracked: "未标记",
-};
-
-const LEVEL_LABEL: Record<string, string> = {
-  explicit: "明示考点",
-  emphasis: "强调考点",
-  inferred: "推断考点",
-};
+const EMPTY_PROFILE: SubjectProfile = { explanation_style: "balanced", goals: "" };
 
 export default function SubjectDetailPage() {
+  return (
+    <Suspense fallback={<div className="h-full overflow-y-auto p-6 text-sm text-[var(--muted-foreground)]" data-testid="subject-loading">…</div>}>
+      <SubjectDetailRoute />
+    </Suspense>
+  );
+}
+
+function SubjectDetailRoute() {
   const { id: rawSubjectId } = useParams<{ id: string }>();
-  const subjectId = (() => {
-    try {
-      return decodeURIComponent(rawSubjectId ?? "");
-    } catch {
-      return rawSubjectId ?? "";
-    }
-  })();
+  const subjectId = decodeSubjectId(rawSubjectId);
+  return (
+    <SubjectUiProvider key={subjectId} subjectId={subjectId}>
+      <SubjectDetailContent subjectId={subjectId} />
+    </SubjectUiProvider>
+  );
+}
+
+function SubjectDetailContent({ subjectId }: { subjectId: string }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState("knowledge");
-  const [knowledge, setKnowledge] = useState<KnowledgeRecord[]>([]);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawSearch = searchParams.toString();
+  const parsed = useMemo(() => parseSubjectLocation(rawSearch), [rawSearch]);
+  const [active, setActive] = useState<SubjectLocation>(parsed);
+  const [courseFilter, setCourseFilter] = useState<CourseFilter | null>(null);
+  const [courseNodes, setCourseNodes] = useState<CourseNode[]>([]);
+  const [subjectName, setSubjectName] = useState("");
+  const [term, setTerm] = useState("");
   const [wrongs, setWrongs] = useState<WrongEntry[]>([]);
-  const [wrongStatus, setWrongStatus] = useState("");
+  const [wrongStatus, setWrongStatus] = useSubjectMemory<string>("wrong-status", "");
   const [points, setPoints] = useState<ExamPoint[]>([]);
-  const [profile, setProfile] = useState({ explanation_style: "balanced", goals: "" });
+  const [profile, setProfile] = useState<SubjectProfile>(EMPTY_PROFILE);
+  const [savedProfile, setSavedProfile] = useState<SubjectProfile>(EMPTY_PROFILE);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const profileDirtyRef = useRef(false);
+  const promptingRef = useRef(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeSubject = useRef({ id: subjectId, active: true });
   const loadGeneration = useRef(0);
+  const { requestLeave, memoryRef, hasDirty, clearDraft } = useSubjectUi();
+
   if (activeSubject.current.id !== subjectId) {
     activeSubject.current = { id: subjectId, active: true };
   }
@@ -89,6 +92,26 @@ export default function SubjectDetailPage() {
     () => scope.active && activeSubject.current === scope,
     [scope],
   );
+
+  const profileDirty = useMemo(() => (
+    profile.explanation_style !== savedProfile.explanation_style
+    || profile.goals !== savedProfile.goals
+  ), [profile, savedProfile]);
+  useEffect(() => { profileDirtyRef.current = profileDirty; }, [profileDirty]);
+  const profileRef = useRef(profile);
+  useEffect(() => { profileRef.current = profile; }, [profile]);
+  const profileOwner = { subjectId, kind: "profile" as const, resourceId: "profile", baseVersion: null };
+  const profileDraftKey = draftKey(profileOwner);
+  useSubjectDraft(
+    profileOwner,
+    profileDirty,
+    t("subjectUi.profileTitle"),
+  );
+
+  const discardLocalDrafts = useCallback(() => {
+    if (profileDirty) setProfile(savedProfile);
+    setMsg("");
+  }, [profileDirty, savedProfile]);
 
   useEffect(() => {
     scope.active = true;
@@ -105,18 +128,20 @@ export default function SubjectDetailPage() {
         subjectId,
         notify,
         onLoaded: (view) => {
-          if (view.loaded.knowledge) setKnowledge(view.knowledge as unknown as KnowledgeRecord[]);
+          if (!isCurrent()) return;
           if (view.loaded.wrongs) setWrongs(view.wrongs as unknown as WrongEntry[]);
           if (view.loaded.points) setPoints(view.points as unknown as ExamPoint[]);
           if (view.loaded.profile && view.profile) {
-            setProfile({
+            const next: SubjectProfile = {
               explanation_style:
                 typeof view.profile.explanation_style === "string"
                   ? view.profile.explanation_style
                   : "balanced",
               goals:
                 typeof view.profile.goals === "string" ? view.profile.goals : "",
-            });
+            };
+            setSavedProfile(next);
+            if (!profileDirtyRef.current) setProfile(next);
           }
         },
         onError: (message) => {
@@ -128,17 +153,118 @@ export default function SubjectDetailPage() {
   );
 
   useEffect(() => {
-    // Never show the previous subject's data or its success message while the
-    // new subject is loading (or if that load fails).
-    setKnowledge([]);
+    let current = true;
+    const controller = new AbortController();
+    setSubjectName("");
+    setTerm("");
+    void (async () => {
+      try {
+        const response = await apiFetch(
+          `/api/v1/subjects/${encodeURIComponent(subjectId)}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) return;
+        const payload = (await response.json()) as {
+          subject?: { name?: unknown; term?: unknown };
+        };
+        if (!current) return;
+        const name = payload?.subject?.name;
+        const nextTerm = payload?.subject?.term;
+        if (typeof name === "string" && name.trim()) setSubjectName(name.trim());
+        if (typeof nextTerm === "string") setTerm(nextTerm.trim());
+      } catch {
+        // The title falls back to the route id only when the read failed.
+      }
+    })();
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [subjectId]);
+
+  useEffect(() => {
     setWrongs([]);
     setPoints([]);
-    setProfile({ explanation_style: "balanced", goals: "" });
-    setWrongStatus("");
+    setProfile(EMPTY_PROFILE);
+    setSavedProfile(EMPTY_PROFILE);
+    profileDirtyRef.current = false;
     setBusy(false);
     setMsg("");
     void refresh(true);
   }, [refresh]);
+
+  // Canonicalise aliases with replace, but never overwrite the logical tab
+  // while a dirty draft is still being confirmed.
+  useEffect(() => {
+    const canonical = subjectHref(subjectId, parsed, rawSearch);
+    if (sameSubjectLocation(parsed, active)) {
+      if (subjectSearchNeedsReplace(rawSearch)) {
+        router.replace(canonical, { scroll: false });
+      }
+      return;
+    }
+    if (!hasDirty) {
+      setActive(parsed);
+      if (subjectSearchNeedsReplace(rawSearch)) {
+        router.replace(canonical, { scroll: false });
+      }
+      return;
+    }
+    if (promptingRef.current) return;
+    promptingRef.current = true;
+    void requestLeave().then((allowed) => {
+      promptingRef.current = false;
+      if (allowed) {
+        discardLocalDrafts();
+        setActive(parsed);
+        if (subjectSearchNeedsReplace(rawSearch)) {
+          router.replace(canonical, { scroll: false });
+        }
+      } else {
+        router.replace(subjectHref(subjectId, active, rawSearch), { scroll: false });
+      }
+    });
+  }, [active, discardLocalDrafts, hasDirty, parsed, requestLeave, router, subjectId, rawSearch]);
+
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (node) node.scrollTop = Number(memoryRef.current.get(`scroll:${active.tab}`) ?? 0);
+  }, [active.tab, memoryRef]);
+
+  useEffect(() => {
+    const tab = document.getElementById(`subject-tab-${active.tab}`);
+    const row = tab?.parentElement;
+    if (row && tab) row.scrollLeft = Math.max(0,
+      tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2);
+  }, [active.tab]);
+
+  async function go(next: SubjectLocation, mode: "push" | "replace" = "push") {
+    if (sameSubjectLocation(active, next)) return;
+    if (!(await requestLeave())) return;
+    discardLocalDrafts();
+    const href = subjectHref(subjectId, next, rawSearch);
+    if (mode === "replace") router.replace(href, { scroll: false });
+    else router.push(href, { scroll: false });
+  }
+
+  function selectCourse(filter: CourseFilter | null) {
+    const course = filter?.key;
+    if ((active.course ?? null) !== (course ?? null)) {
+      const next: SubjectLocation = {tab: active.tab, ...(active.section ? {section: active.section} : {}), ...(course ? {course} : {})};
+      router.push(subjectHref(subjectId, next, rawSearch), {scroll: false});
+    }
+    setCourseFilter(filter);
+  }
+
+  async function goBack() {
+    if (!(await requestLeave())) return;
+    router.push("/subjects");
+  }
+
+  function rememberScroll() {
+    const node = scrollRef.current;
+    if (node) memoryRef.current.set(`scroll:${active.tab}`, node.scrollTop);
+  }
 
   async function recordAttempt(entryId: string, correct: boolean) {
     await recordAttemptAction({
@@ -150,7 +276,7 @@ export default function SubjectDetailPage() {
       setBusy,
       onError: setMsg,
       onSuccess: () => {
-        setMsg(correct ? "已记录答对。" : "已记录答错。");
+        setMsg(correct ? t("subjectUi.wrongRecordedCorrect") : t("subjectUi.wrongRecordedIncorrect"));
         void refresh(false);
       },
     });
@@ -165,7 +291,7 @@ export default function SubjectDetailPage() {
       setBusy,
       onError: setMsg,
       onSuccess: () => {
-        setMsg("错题已归档。");
+        setMsg(t("subjectUi.wrongArchivedMessage"));
         void refresh(false);
       },
     });
@@ -180,7 +306,7 @@ export default function SubjectDetailPage() {
       setBusy,
       onError: setMsg,
       onSuccess: () => {
-        setMsg("考点已确认。");
+        setMsg(t("subjectUi.examConfirmedMessage"));
         void refresh(false);
       },
     });
@@ -195,7 +321,18 @@ export default function SubjectDetailPage() {
       explanationStyle: profile.explanation_style,
       setBusy,
       onError: setMsg,
-      onSuccess: () => setMsg("画像已保存"),
+      onSuccess: () => {
+        const submitted = profile;
+        setSavedProfile(submitted);
+        const current = profileRef.current;
+        profileDirtyRef.current = current.goals !== submitted.goals
+          || current.explanation_style !== submitted.explanation_style;
+        if (current.goals === submitted.goals
+            && current.explanation_style === submitted.explanation_style) {
+          clearDraft(profileDraftKey);
+        }
+        setMsg(t("subjectUi.profileSaved"));
+      },
     });
   }
 
@@ -208,7 +345,7 @@ export default function SubjectDetailPage() {
       term: "",
       setBusy,
       onError: setMsg,
-      onSuccess: () => setMsg("复习包已生成，开始下载。"),
+      onSuccess: () => setMsg(t("subjectUi.reviewGenerated")),
       openDownload: (url) => downloadArtifact(url, format),
     });
   }
@@ -220,7 +357,7 @@ export default function SubjectDetailPage() {
       subjectId,
       setBusy,
       onError: setMsg,
-      onSuccess: () => setMsg("导出已开始下载。"),
+      onSuccess: () => setMsg(t("subjectUi.exportStarted")),
       openDownload: (url) => downloadArtifact(url, "zip"),
     });
   }
@@ -240,212 +377,174 @@ export default function SubjectDetailPage() {
     }
   }
 
-  function filteredWrongs() {
-    return wrongStatus ? wrongs.filter((w) => w.status === wrongStatus) : wrongs;
-  }
-
-  const tabs = [
-    ["knowledge", "知识库"],
-    ["wrong", "错题集"],
-    ["exam", "期末考点"],
-    ["profile", "画像"],
-    ["review", "复习包"],
-  ] as const;
+  const tabLabels: Record<typeof active.tab, string> = {
+    materials: t(SUBJECT_TAB_KEYS.materials),
+    study: t(SUBJECT_TAB_KEYS.study),
+    wrong: t(SUBJECT_TAB_KEYS.wrong),
+    exam: t(SUBJECT_TAB_KEYS.exam),
+    summary: t(SUBJECT_TAB_KEYS.summary),
+  };
+  const tabTestIds: Record<typeof active.tab, string> = {
+    materials: "subject-tab-materials",
+    study: "subject-tab-study",
+    wrong: "subject-tab-wrong",
+    exam: "subject-tab-exam",
+    summary: "subject-tab-summary",
+  };
 
   return (
-    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto max-w-5xl px-6 py-10">
-      <div className="flex items-center gap-3">
-        <Link href="/subjects" className="text-sm text-blue-600 hover:underline">
-          ← 科目列表
-        </Link>
-        <h1 className="text-2xl font-semibold">{subjectId}</h1>
-        <div className="ml-auto text-right">
-          <button
-            onClick={() => void exportSubject()}
-            disabled={busy}
-            className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
-          >
-            {busy ? "处理中…" : "导出科目资料"}
-          </button>
-          <div className="mt-1 max-w-[18rem] text-[11px] opacity-50">
-            {EXPORT_SCOPE_NOTE}
-          </div>
-        </div>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2 border-b pb-2">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={
-              tab === key
-                ? "rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white"
-                : "rounded-md px-3 py-1.5 text-sm hover:bg-black/5"
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {msg && <div className="mt-2 text-sm text-amber-600">{msg}</div>}
+    <div
+      ref={scrollRef}
+      onScroll={rememberScroll}
+      className="h-full overflow-y-auto bg-[var(--background)] text-[var(--foreground)] [scrollbar-gutter:stable]"
+      data-testid="subject-shell"
+    >
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        <SubjectHeader
+          subjectId={subjectId}
+          subjectName={subjectName}
+          term={term}
+          busy={busy}
+          exportNote={t("subjectUi.exportScopeBody")}
+          onBack={() => void goBack()}
+          onExport={() => void exportSubject()}
+        />
 
-      {tab === "knowledge" && (
-        <div className="mt-4 space-y-3">
-          <div className="rounded-xl border p-4">
-            <div className="text-sm font-medium">知识库</div>
-            <div className="mt-2 space-y-1">
-              {knowledge.length === 0 && (
-                <div className="text-sm opacity-50">暂无知识库，请在左侧列表页上传材料。</div>
-              )}
-              {knowledge.map((kb) => (
-                <div key={kb.kb_name} className="flex items-center gap-2 rounded-lg bg-black/5 px-3 py-1.5 text-sm">
-                  <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-600">{kb.type}</span>
-                  <span className="font-mono text-xs">{kb.kb_name}</span>
-                  <span className={kb.status?.status === "ready" ? "text-xs text-emerald-600" : "text-xs text-amber-600"}>
-                    {kb.status?.status}
-                    {kb.status?.progress?.message ? `（${kb.status.progress.message}）` : ""}
-                  </span>
-                </div>
-              ))}
-            </div>
+        <nav
+          className="sticky top-0 z-20 -mx-4 mt-4 border-b border-[var(--border)] bg-[var(--background)]/95 px-4 backdrop-blur sm:mx-0 sm:rounded-lg sm:px-0"
+          aria-label={t("subjectUi.navigation")}
+          data-testid="subject-tabs"
+          role="tablist"
+        >
+          <div className="flex gap-1 overflow-x-auto py-2">
+            {(Object.keys(tabLabels) as Array<typeof active.tab>).map((key) => {
+              const selected = active.tab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`subject-tab-${key}`}
+                  aria-selected={selected}
+                  aria-controls={`subject-panel-${key}`}
+                  tabIndex={selected ? 0 : -1}
+                  onKeyDown={event => {
+                    const keys = Object.keys(tabLabels) as Array<typeof active.tab>;
+                    const position = keys.indexOf(key);
+                    const next = event.key === "ArrowRight" ? keys[(position + 1) % keys.length]
+                      : event.key === "ArrowLeft" ? keys[(position + keys.length - 1) % keys.length]
+                      : event.key === "Home" ? keys[0]
+                      : event.key === "End" ? keys[keys.length - 1] : null;
+                    if (next) {
+                      event.preventDefault();
+                      document.getElementById(`subject-tab-${next}`)?.focus();
+                    }
+                  }}
+                  onClick={() => {
+                    const next: SubjectLocation = key === "summary"
+                      ? withSummarySection(active.tab === "summary" ? active.section : "profile", active.course)
+                      : { tab: key, ...(active.course ? {course: active.course} : {}) };
+                    void go(next);
+                  }}
+                  className={
+                    selected
+                      ? "shrink-0 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-sm font-medium text-[var(--primary-foreground)]"
+                      : "shrink-0 rounded-lg px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                  }
+                  data-testid={tabTestIds[key]}
+                >
+                  {tabLabels[key]}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      )}
+        </nav>
 
-      {tab === "wrong" && (
-        <div className="mt-4">
-          <div className="mb-3 flex gap-2">
-            {["", "repeated", "missed", "basic", "mastered"].map((s) => (
-              <button
-                key={s || "all"}
-                onClick={() => setWrongStatus(s)}
-                className={wrongStatus === s ? "rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white" : "rounded-md bg-black/5 px-2.5 py-1 text-xs"}
-              >
-                {s ? STATUS_LABEL[s] : "全部"}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-2">
-            {filteredWrongs().map((w) => (
-              <div key={w.id} className="rounded-xl border p-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-mono text-xs text-gray-500">{w.kp || "未标注知识点"}</span>
-                  <span className="text-xs">
-                    <span className={w.status === "repeated" ? "text-red-600" : w.status === "mastered" ? "text-emerald-600" : "text-amber-600"}>
-                      {STATUS_LABEL[w.status]}
-                    </span>
-                    <span className="ml-2 opacity-50">掌握度 {w.mastery}</span>
-                    <span className="ml-2 opacity-40">
-                      作答 {w.attempts.filter((a) => a.correct).length}✓/{w.attempts.length}
-                    </span>
-                  </span>
-                </div>
-                <div className="mt-1 text-sm">{w.question}</div>
-                {w.answer && <div className="mt-1 text-xs opacity-60">答案：{w.answer}</div>}
-                <div className="mt-2 flex gap-2">
-                  <button onClick={() => void recordAttempt(w.id, true)} disabled={busy} className="rounded bg-emerald-600 px-2 py-0.5 text-xs text-white disabled:opacity-50">记录答对</button>
-                  <button onClick={() => void recordAttempt(w.id, false)} disabled={busy} className="rounded bg-red-600 px-2 py-0.5 text-xs text-white disabled:opacity-50">记录答错</button>
-                  {!w.archived && (
-                    <button onClick={() => void archiveEntry(w.id)} disabled={busy} className="rounded bg-gray-500 px-2 py-0.5 text-xs text-white disabled:opacity-50">归档</button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {filteredWrongs().length === 0 && <div className="text-sm opacity-50">暂无错题</div>}
-          </div>
-        </div>
-      )}
+        {msg && <div className="mt-2 rounded-lg bg-[var(--secondary)] px-3 py-2 text-sm text-[var(--secondary-foreground)]" role="status" data-testid="subject-message">{msg}</div>}
 
-      {tab === "exam" && (
-        <div className="mt-4 space-y-4">
-          <ExamPointDetect key={subjectId} subjectId={subjectId} onDone={() => void refresh(false)} />
-          <div className="space-y-2">
-            {points.map((p) => (
-              <div key={p.id} className="rounded-xl border p-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-600">{LEVEL_LABEL[p.level]}</span>
-                  <span className="flex gap-2">
-                    {!p.confirmed && (
-                      <button onClick={() => void confirmPoint(p.id)} disabled={busy} className="rounded bg-emerald-600 px-2 py-0.5 text-xs text-white disabled:opacity-50">确认</button>
-                    )}
-                    <span className={p.confirmed ? "text-xs text-emerald-600" : "text-xs text-gray-400"}>
-                      {p.confirmed ? "已确认" : "待确认"}
-                    </span>
-                  </span>
-                </div>
-                <div className="mt-1">{p.content}</div>
-                {p.evidence && <div className="mt-1 text-xs opacity-60">证据：&quot;{p.evidence}&quot;</div>}
-              </div>
-            ))}
-            {points.length === 0 && <div className="text-sm opacity-50">暂无考点，可粘贴课堂转写文字进行检测</div>}
+        <div className={`mt-4 ${active.tab === "materials" || active.tab === "study" ? "grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]" : ""}`}>
+          {(active.tab === "materials" || active.tab === "study") && (
+            <CourseOutline
+              subjectId={subjectId}
+              selected={active.course ?? null}
+              onChange={selectCourse}
+              onNodes={setCourseNodes}
+            />
+          )}
+          <div className="min-w-0">
+        {active.tab === "materials" && (
+          <div id="subject-panel-materials" role="tabpanel" aria-labelledby="subject-tab-materials" data-testid="subject-panel-materials">
+            <MaterialsWorkbench key={subjectId} subjectId={subjectId} courseFilter={courseFilter} courseNodes={courseNodes} />
           </div>
-        </div>
-      )}
+        )}
 
-      {tab === "profile" && (
-        <div className="mt-4 max-w-lg space-y-4 rounded-xl border p-4">
-          <div>
-            <div className="text-sm font-medium">回答方式偏好</div>
-            <select
-              value={profile.explanation_style}
-              onChange={(e) => setProfile({ ...profile, explanation_style: e.target.value })}
-              className="mt-2 w-full rounded-md border bg-transparent px-3 py-1.5 text-sm"
-            >
-              <option value="examples">偏好例子与实际应用</option>
-              <option value="theory">偏好先讲透理论推导</option>
-              <option value="balanced">两者兼顾</option>
-            </select>
+        {active.tab === "study" && (
+          <div id="subject-panel-study" role="tabpanel" aria-labelledby="subject-tab-study" data-testid="subject-panel-study">
+            <StudyIndexPanel key={subjectId} subjectId={subjectId} courseFilter={courseFilter} onChanged={() => void refresh(false)} />
           </div>
-          <div>
-            <div className="text-sm font-medium">学习目标</div>
-            <textarea
-              value={profile.goals}
-              onChange={(e) => setProfile({ ...profile, goals: e.target.value })}
-              className="mt-2 w-full rounded-md border bg-transparent px-3 py-1.5 text-sm"
-              rows={2}
+        )}
+
+        {active.tab === "wrong" && (
+          <div className="mt-4" id="subject-panel-wrong" role="tabpanel" aria-labelledby="subject-tab-wrong" data-testid="subject-panel-wrong">
+            <WrongBookPanel
+              subjectId={subjectId}
+              entries={wrongs}
+              status={wrongStatus}
+              busy={busy}
+              onStatus={setWrongStatus}
+              onRecord={(entryId, correct) => void recordAttempt(entryId, correct)}
+              onArchive={entryId => void archiveEntry(entryId)}
+              onLinkChanged={() => void refresh(false)}
             />
           </div>
-          <button
-            onClick={() => void saveProfile()}
-            disabled={busy}
-            className="rounded-md bg-blue-600 px-4 py-1.5 text-sm text-white disabled:opacity-50"
-          >
-            {busy ? "保存中…" : "保存画像"}
-          </button>
-        </div>
-      )}
+        )}
 
-      {tab === "review" && (
-        <div className="mt-4 max-w-lg space-y-3 rounded-xl border p-4">
-          <div className="text-sm">
-            基于期末考点 + 错题集 + 知识点索引生成复习指南。
+        {active.tab === "exam" && (
+          <div className="mt-4 space-y-4" id="subject-panel-exam" role="tabpanel" aria-labelledby="subject-tab-exam" data-testid="subject-panel-exam">
+            <LessonWorkspace subjectId={subjectId} onPointsChanged={() => void refresh(false)} />
+            <details className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 sm:p-4" data-testid="legacy-exam-results">
+              <summary className="cursor-pointer text-sm font-medium">{t("subjectLessonSignals.legacyAllResults")}</summary>
+              <p className="my-2 text-xs text-[var(--muted-foreground)]">{t("subjectLessonSignals.legacyHint")}</p>
+              <ExamPointsPanel points={points} busy={busy} onConfirm={pointId => void confirmPoint(pointId)} readOnly />
+            </details>
           </div>
-          <div className="flex gap-2">
-            {["pdf", "docx"].map((fmt) => (
-              <button
-                key={fmt}
-                onClick={() => void generateReviewPack(fmt as "pdf" | "docx")}
-                disabled={busy}
-                className="rounded-md bg-blue-600 px-4 py-1.5 text-sm text-white disabled:opacity-50"
-              >
-                {busy ? "生成中…" : `生成 ${fmt === "pdf" ? "PDF" : "Word"}`}
-              </button>
-            ))}
+        )}
+
+        {active.tab === "summary" && (
+          <div id="subject-panel-summary" role="tabpanel" aria-labelledby="subject-tab-summary" data-testid="subject-panel-summary">
+            <SubjectSummaryPanel
+              profile={profile}
+              term={term}
+              section={active.section ?? "profile"}
+              busy={busy}
+              dirty={profileDirty}
+              onChange={(next) => {
+                setProfile(next);
+                setMsg("");
+              }}
+              onSave={() => void saveProfile()}
+              onReview={(format) => void generateReviewPack(format)}
+            />
+          </div>
+        )}
           </div>
         </div>
-      )}
-
       </div>
     </div>
   );
 }
 
 function ExamPointDetect({ subjectId, onDone }: { subjectId: string; onDone: () => void }) {
+  const { t } = useTranslation();
   const [transcript, setTranscript] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
   const mounted = useRef(true);
+  useSubjectDraft(
+    { subjectId, kind: "legacy-exam", resourceId: "legacy-paste", baseVersion: null },
+    Boolean(transcript.trim()),
+    t("subjectUi.legacyExamDraft"),
+  );
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -462,35 +561,30 @@ function ExamPointDetect({ subjectId, onDone }: { subjectId: string; onDone: () 
       term: "",
       setBusy,
       onError: setResult,
-      onSuccess: (message) => {
-        setResult(message);
+      onSuccess: (_message, detected) => {
+        setResult(t("subjectUi.examDetected", {count: detected}));
+        setTranscript("");
         onDone();
       },
     });
   }
 
   return (
-    <div className="rounded-xl border p-4">
-      <div className="text-sm font-medium">课堂考点检测</div>
-      <AsrJobPanel
-        request={apiFetch}
-        subjectId={subjectId}
-        onCompleted={(_result, text) => {
-          if (text) setTranscript((prev) => (prev ? prev + "\n\n" + text : text));
-        }}
-      />
-      <div className="mt-2 text-xs opacity-70">或直接粘贴讲课转写文字：</div>
+    <details className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 sm:p-4" data-testid="legacy-exam-detect">
+      <summary className="cursor-pointer text-sm font-medium">{t("subjectUi.legacyExamTitle")}</summary>
+      <div className="mt-1 text-xs text-[var(--muted-foreground)]">{t("subjectUi.legacyExamHint")}</div>
       <textarea
         value={transcript}
-        onChange={(e) => setTranscript(e.target.value)}
+        onChange={(event) => setTranscript(event.target.value)}
         rows={4}
-        placeholder="粘贴教师讲课转写文本（模拟 ASR 输出）…"
-        className="mt-2 w-full rounded-md border bg-transparent px-3 py-1.5 text-sm"
+        placeholder={t("subjectUi.legacyExamPlaceholder")}
+        className="mt-2 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        data-testid="legacy-exam-text"
       />
-      <button onClick={run} disabled={busy} className="mt-2 rounded-md bg-amber-600 px-4 py-1.5 text-sm text-white disabled:opacity-50">
-        {busy ? "检测中…" : "检测考点"}
+      <button type="button" onClick={() => void run()} disabled={busy} className="mt-2 rounded-md border border-amber-500/60 px-4 py-1.5 text-sm text-amber-800 hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-200" data-testid="legacy-exam-detect-action">
+        {busy ? t("subjectUi.detecting") : t("subjectUi.detect")}
       </button>
-      {result && <div className="mt-2 text-sm text-amber-600">{result}</div>}
-    </div>
+      {result && <div className="mt-2 text-sm text-amber-700 dark:text-amber-300">{result}</div>}
+    </details>
   );
 }

@@ -617,9 +617,9 @@ def test_create_kb_does_not_require_llm_precheck(monkeypatch, tmp_path: Path) ->
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "kb-new"
-    assert isinstance(body.get("task_id"), str) and body["task_id"]
+    assert body["task_id"] is None
     assert manager.config["knowledge_bases"]["kb-new"]["rag_provider"] == "llamaindex"
-    assert manager.config["knowledge_bases"]["kb-new"]["needs_reindex"] is False
+    assert manager.config["knowledge_bases"]["kb-new"]["needs_reindex"] is True
 
 
 def test_create_coerces_legacy_provider_to_llamaindex(monkeypatch, tmp_path: Path) -> None:
@@ -726,7 +726,7 @@ def test_create_normalizes_uploaded_extension_to_lowercase(monkeypatch, tmp_path
     assert (tmp_path / "knowledge_bases" / "kb-uppercase" / "raw" / "报告.pdf").exists()
 
 
-def test_upload_returns_409_when_kb_needs_reindex(monkeypatch, tmp_path: Path) -> None:
+def test_pending_kb_accepts_more_files_without_indexing(monkeypatch, tmp_path: Path) -> None:
     manager = _FakeKBManager(tmp_path / "knowledge_bases")
     manager.config["knowledge_bases"]["legacy-kb"] = {
         "path": "legacy-kb",
@@ -739,11 +739,12 @@ def test_upload_returns_409_when_kb_needs_reindex(monkeypatch, tmp_path: Path) -
     with TestClient(_build_app()) as client:
         response = client.post("/api/v1/knowledge/legacy-kb/upload", files=_upload_payload())
 
-    assert response.status_code == 409
-    assert "needs reindex" in response.json()["detail"].lower()
+    assert response.status_code == 200
+    assert response.json()["task_id"] is None
+    assert response.json()["index_state"] == "needs_reindex"
 
 
-def test_upload_ready_kb_returns_task_id(monkeypatch, tmp_path: Path) -> None:
+def test_upload_ready_kb_does_not_create_index_task(monkeypatch, tmp_path: Path) -> None:
     manager = _FakeKBManager(tmp_path / "knowledge_bases")
     manager.config["knowledge_bases"]["ready-kb"] = {
         "path": "ready-kb",
@@ -755,7 +756,7 @@ def test_upload_ready_kb_returns_task_id(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(knowledge_router_module, "_kb_base_dir", tmp_path / "knowledge_bases")
 
     async def _noop_upload_task(*_args, **_kwargs):
-        return None
+        pytest.fail("Upload must not dispatch an indexing worker")
 
     monkeypatch.setattr(knowledge_router_module, "run_upload_processing_task", _noop_upload_task)
 
@@ -764,10 +765,10 @@ def test_upload_ready_kb_returns_task_id(monkeypatch, tmp_path: Path) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert isinstance(body.get("task_id"), str) and body["task_id"]
+    assert body["task_id"] is None
 
 
-def test_upload_flips_ready_kb_to_processing_before_dispatch(monkeypatch, tmp_path: Path) -> None:
+def test_upload_marks_existing_index_stale_without_dispatch(monkeypatch, tmp_path: Path) -> None:
     """An existing ready KB must not keep reporting ``ready`` between the
     accepted upload response and the background task's first progress write."""
     manager = _FakeKBManager(tmp_path / "knowledge_bases")
@@ -790,10 +791,31 @@ def test_upload_flips_ready_kb_to_processing_before_dispatch(monkeypatch, tmp_pa
 
     assert response.status_code == 200
     entry = manager.config["knowledge_bases"]["ready-kb"]
-    assert entry["status"] == "processing"
-    # Stage must be a member of the frontend's LIVE_PROGRESS_STAGES set.
-    assert entry["progress"]["stage"] == "starting"
+    assert entry["status"] == "needs_reindex"
+    # Pending sources are not an active background job.
+    assert entry["progress"]["stage"] == "needs_reindex"
     assert entry["progress"]["task_id"] == response.json()["task_id"]
+
+
+def test_sync_linked_folder_copies_sources_without_indexing(monkeypatch, tmp_path):
+    manager = _FakeKBManager(tmp_path / "kbs")
+    manager.config["knowledge_bases"]["kb"] = {"path": "kb", "status": "ready", "rag_provider": "llamaindex"}
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    source = linked / "notes.txt"
+    source.write_text("Source folder content", encoding="utf-8")
+    monkeypatch.setattr(knowledge_router_module, "get_kb_manager", lambda: manager)
+    monkeypatch.setattr(manager, "get_linked_folders", lambda _: [{"id": "folder1", "path": str(linked)}], raising=False)
+    monkeypatch.setattr(manager, "detect_folder_changes", lambda *_: {"new_files": [str(source)], "modified_files": [], "new_count": 1, "modified_count": 0}, raising=False)
+    saved = []
+    monkeypatch.setattr(manager, "update_folder_sync_state", lambda *args: saved.append(args), raising=False)
+    with TestClient(_build_app()) as client:
+        result = client.post("/api/v1/knowledge/kb/sync-folder/folder1")
+    assert result.status_code == 200, result.text
+    assert result.json()["task_id"] is None
+    assert (manager.base_dir / "kb/raw/linked-folder1/notes.txt").read_text() == source.read_text()
+    assert manager.config["knowledge_bases"]["kb"]["sources_pending_index"]
+    assert saved == [("kb", "folder1", [str(source)])]
 
 
 def test_upload_task_marks_provider_failures_as_error(monkeypatch, tmp_path: Path) -> None:

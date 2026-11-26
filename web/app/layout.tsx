@@ -4,6 +4,7 @@ const fontSans = { variable: "--font-sans" } as const;
 const fontSerif = { variable: "--font-serif" } as const;
 import "./globals.css";
 import ThemeScript from "@/components/ThemeScript";
+import SubjectHistoryBridge from "@/components/subjects/SubjectHistoryBridge";
 import ToastViewport from "@/components/common/ToastViewport";
 import { AppShellProvider } from "@/context/AppShellContext";
 import { I18nClientBridge } from "@/i18n/I18nClientBridge";
@@ -36,6 +37,7 @@ export default function RootLayout({
     >
       <head>
         <ThemeScript />
+        <SubjectHistoryBridge />
       </head>
       <body
         className="font-sans bg-[var(--background)] text-[var(--foreground)]"

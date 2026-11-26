@@ -116,6 +116,67 @@ def persist_bm25_retriever(index: Any, storage_dir: Path, *, top_k: int) -> bool
         return False
 
 
+def retrieve_ranked_paths(
+    index: Any,
+    storage_dir: Path,
+    query: str,
+    *,
+    top_k: int = 15,
+    vector_enabled: bool = True,
+    query_embedding: list[float] | None = None,
+) -> dict[str, Any]:
+    """Return the vector and BM25 paths *separately* with their own ranks.
+
+    The legacy ``build_retriever`` returns one fused list, which loses the
+    per-path rank needed to combine libraries without adding raw similarities
+    from different scales. This function keeps the two official LlamaIndex
+    retrievers independent. A missing optional BM25 package or a failing path
+    is reported, never silently replaced by the other path's score.
+    """
+    top_k = max(1, int(top_k))
+    corpus_size = _corpus_size(index)
+    if corpus_size:
+        top_k = min(top_k, corpus_size)
+    result: dict[str, Any] = {
+        "vector": [],
+        "bm25": [],
+        "vector_available": False,
+        "bm25_available": False,
+        "degraded_reasons": [],
+    }
+    try:
+        if not vector_enabled:
+            raise ValueError("unverified embedding signature")
+        vector_retriever = index.as_retriever(similarity_top_k=top_k)
+        if query_embedding is None:
+            raise ValueError("query embedding unavailable")
+        from llama_index.core.schema import QueryBundle
+        result["vector"] = list(vector_retriever.retrieve(QueryBundle(query_str=query, embedding=query_embedding)))
+        result["vector_available"] = True
+    except Exception as exc:
+        logger.warning("Vector retrieval path failed: %s", exc)
+        result["degraded_reasons"].append("vector_unavailable")
+
+    persist_dir = _bm25_persist_dir(Path(storage_dir))
+    bm25_cls = _import_bm25_retriever()
+    bm25_retriever = None
+    if bm25_cls is not None and persist_dir.exists():
+        try:
+            bm25_retriever = _set_similarity_top_k(bm25_cls.from_persist_dir(str(persist_dir)), top_k)
+        except Exception:
+            logger.warning("Persisted BM25 unavailable")
+    if bm25_retriever is None:
+        result["degraded_reasons"].append("bm25_unavailable")
+    else:
+        try:
+            result["bm25"] = list(bm25_retriever.retrieve(query))
+            result["bm25_available"] = True
+        except Exception as exc:
+            logger.warning("BM25 retrieval path failed: %s", exc)
+            result["degraded_reasons"].append("bm25_unavailable")
+    return result
+
+
 def build_retriever(
     index: Any,
     storage_dir: Path,
@@ -156,4 +217,5 @@ __all__ = [
     "build_bm25_retriever",
     "build_retriever",
     "persist_bm25_retriever",
+    "retrieve_ranked_paths",
 ]

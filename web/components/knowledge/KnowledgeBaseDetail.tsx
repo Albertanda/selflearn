@@ -16,6 +16,7 @@ import {
 import type { KnowledgeUploadPolicy } from "@/lib/knowledge-api";
 import {
   formatKnowledgeTimestamp,
+  kbCanReindex,
   resolveKbStatus,
   type KnowledgeBase,
 } from "@/lib/knowledge-helpers";
@@ -175,6 +176,12 @@ export default function KnowledgeBaseDetail({
                 : ""}
             </p>
           </div>
+          {!canRetry && !kb.read_only && kbCanReindex(kb) && (
+            <button type="button" disabled={isReindexingLocally || retrySubmitting}
+              onClick={async () => { setRetrySubmitting(true); try { await onReindex(kb.name); } finally { setRetrySubmitting(false); } }}
+              className="shrink-0 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm disabled:opacity-50"
+              data-testid="kb-start-indexing">{t("Start indexing")}</button>
+          )}
           {canRetry && (
             <button
               type="button"

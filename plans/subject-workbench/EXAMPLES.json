@@ -1,0 +1,592 @@
+{
+  "synthetic_only": true,
+  "note": "形状样例而非跨对象教材真值；运行期须核对 quote/实体/来源存在性。",
+  "examples": [
+    {
+      "schema": "Material",
+      "value": {
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "subject_id": "synthetic-course",
+        "revision": "matrev_1",
+        "filename": "synthetic-textbook.pdf",
+        "kind": "textbook",
+        "representation": "document",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 1234,
+        "mime_type": "application/pdf",
+        "kb_name": "textbook-kb",
+        "lecture_id": null,
+        "origin_material_id": null,
+        "index_state": "failed",
+        "active_job_id": null,
+        "deleted": false,
+        "exam_year": null,
+        "term": null,
+        "created_at": "2026-10-25T00:00:00Z",
+        "updated_at": "2026-10-25T00:00:00Z"
+      }
+    },
+    {
+      "schema": "JobView",
+      "value": {
+        "job_id": "swj_00000000-0000-4000-8000-000000000002",
+        "subject_id": "synthetic-course",
+        "revision": "jobv_2",
+        "kind": "retrieval_index",
+        "status": "failed",
+        "phase": "embedding",
+        "progress": {
+          "processed": 0,
+          "total": 1,
+          "unit": "files"
+        },
+        "source_revision": "catalog_1",
+        "source_set": [
+          {
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "material_revision": "matrev_1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "error": {
+          "code": "workbench_provider_unavailable",
+          "message": "嵌入服务暂时不可用，请重试。",
+          "retryable": true
+        },
+        "retryable": true,
+        "can_retry": true,
+        "can_cancel": false,
+        "cancel_requested": false,
+        "attempt": 1,
+        "created_at": "2026-10-25T00:00:00Z",
+        "updated_at": "2026-10-25T00:00:00Z",
+        "coverage": null
+      }
+    },
+    {
+      "schema": "SourceAnchor",
+      "value": {
+        "anchor_id": "src_demo1",
+        "subject_id": "synthetic-course",
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "material_revision": "matrev_1",
+        "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "block_id": "block-2",
+        "quote": "P(A|B)=P(AB)/P(B)，其中P(B)>0。",
+        "char_range": null,
+        "page": 2,
+        "slide": null,
+        "section": null,
+        "time_range": null,
+        "parser_position": {
+          "field": "page_idx",
+          "value": 1,
+          "basis": "zero_based"
+        },
+        "validity": "current",
+        "user_edited": false
+      }
+    },
+    {
+      "schema": "Lecture",
+      "value": {
+        "lecture_id": "lec_demo1",
+        "subject_id": "synthetic-course",
+        "revision": "lecture1",
+        "title": "合成课程第1讲",
+        "origin": "paste",
+        "asr_job_id": null,
+        "file_index": null,
+        "raw_revision": "raw1",
+        "raw_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "clean_revision": "clean1",
+        "import_state": "not_imported",
+        "imported_material_id": null,
+        "created_at": "2026-10-25T00:00:00Z",
+        "updated_at": "2026-10-25T00:00:00Z",
+        "legacy_source_id": null
+      }
+    },
+    {
+      "schema": "CleanDecisionOutput",
+      "value": {
+        "decisions": [
+          {
+            "block_id": "b1",
+            "decision": "keep",
+            "reason": "teaching",
+            "speaker_hint": "teacher"
+          },
+          {
+            "block_id": "b2",
+            "decision": "drop",
+            "reason": "irrelevant",
+            "speaker_hint": "unknown"
+          },
+          {
+            "block_id": "b3",
+            "decision": "review",
+            "reason": "speaker_uncertain",
+            "speaker_hint": "unknown"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "CleanPreview",
+      "value": {
+        "lecture_id": "lec_demo1",
+        "raw_revision": "raw1",
+        "clean_revision": "clean1",
+        "blocks": [
+          {
+            "id": "b1",
+            "text": "P(B)>0时，可以定义条件概率。",
+            "decision": "keep",
+            "reason": "teaching",
+            "speaker_hint": "teacher",
+            "speaker_verified": false
+          },
+          {
+            "id": "b2",
+            "text": "我接个电话。",
+            "decision": "drop",
+            "reason": "irrelevant",
+            "speaker_hint": "unknown",
+            "speaker_verified": false
+          },
+          {
+            "id": "b3",
+            "text": "学生：这道题是不是不考？",
+            "decision": "review",
+            "reason": "speaker_uncertain",
+            "speaker_hint": "unknown",
+            "speaker_verified": false
+          }
+        ],
+        "selected_block_ids": [
+          "b1"
+        ],
+        "coverage": {
+          "processed": 3,
+          "successful": 3,
+          "failed": 0,
+          "unprocessed": 0,
+          "unsupported": 0,
+          "total": 3,
+          "state": "complete"
+        },
+        "warnings": [
+          "待确认片段尚未导入。"
+        ]
+      }
+    },
+    {
+      "schema": "Question",
+      "value": {
+        "question_id": "q_demo1",
+        "subject_id": "synthetic-course",
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "material_revision": "matrev_1",
+        "text": "设P(B)>0，写出条件概率P(A|B)的定义。",
+        "number": "例1",
+        "question_type": "条件概率定义",
+        "concept_ids": [
+          "0123456789ab"
+        ],
+        "source_refs": [
+          {
+            "anchor_id": "src_demo1",
+            "subject_id": "synthetic-course",
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "material_revision": "matrev_1",
+            "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "block_id": "block-2",
+            "quote": "P(A|B)=P(AB)/P(B)，其中P(B)>0。",
+            "char_range": null,
+            "page": 2,
+            "slide": null,
+            "section": null,
+            "time_range": null,
+            "parser_position": {
+              "field": "page_idx",
+              "value": 1,
+              "basis": "zero_based"
+            },
+            "validity": "current",
+            "user_edited": false
+          }
+        ],
+        "extraction_status": "complete",
+        "source_answer": null,
+        "source_analysis": null
+      }
+    },
+    {
+      "schema": "Relation",
+      "value": {
+        "relation_id": "rel_demo1",
+        "subject_id": "synthetic-course",
+        "from": {
+          "kind": "question",
+          "id": "q_demo1"
+        },
+        "to": {
+          "kind": "concept",
+          "id": "0123456789ab"
+        },
+        "predicate": "exercises",
+        "source_refs": [
+          {
+            "anchor_id": "src_demo1",
+            "subject_id": "synthetic-course",
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "material_revision": "matrev_1",
+            "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "block_id": "block-2",
+            "quote": "P(A|B)=P(AB)/P(B)，其中P(B)>0。",
+            "char_range": null,
+            "page": 2,
+            "slide": null,
+            "section": null,
+            "time_range": null,
+            "parser_position": {
+              "field": "page_idx",
+              "value": 1,
+              "basis": "zero_based"
+            },
+            "validity": "current",
+            "user_edited": false
+          }
+        ],
+        "review_state": "proposed",
+        "validity": "current",
+        "created_by": "model",
+        "source_revision": "studyrev_1"
+      }
+    },
+    {
+      "schema": "ExamSignal",
+      "value": {
+        "signal_id": "sig_demo1",
+        "subject_id": "synthetic-course",
+        "claim": "uncertain",
+        "quote": "学生：这道题是不是不考？",
+        "term": "synthetic-term",
+        "exam_year": null,
+        "speaker_verified": false,
+        "source_refs": [],
+        "review_state": "proposed",
+        "validity": "current",
+        "exam_point_id": null,
+        "source_status": "legacy_unlocated"
+      }
+    },
+    {
+      "schema": "QuestionLink",
+      "value": {
+        "wrong_entry_id": "old-entry1",
+        "subject_id": "synthetic-course",
+        "question_id": "q_demo1",
+        "concept_ids": [
+          "0123456789ab"
+        ],
+        "source_refs": [
+          {
+            "anchor_id": "src_demo1",
+            "subject_id": "synthetic-course",
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "material_revision": "matrev_1",
+            "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "block_id": "block-2",
+            "quote": "P(A|B)=P(AB)/P(B)，其中P(B)>0。",
+            "char_range": null,
+            "page": 2,
+            "slide": null,
+            "section": null,
+            "time_range": null,
+            "parser_position": {
+              "field": "page_idx",
+              "value": 1,
+              "basis": "zero_based"
+            },
+            "validity": "current",
+            "user_edited": false
+          }
+        ],
+        "review_state": "confirmed",
+        "validity": "current"
+      }
+    },
+    {
+      "schema": "WriteRequest",
+      "value": {
+        "request_id": "00000000-0000-4000-8000-000000000003",
+        "expected_revision": "catalog_1"
+      }
+    },
+    {
+      "schema": "LectureSource",
+      "value": {
+        "source_id": "legacy_demo_source",
+        "origin": "legacy",
+        "title": "合成旧课堂",
+        "file_name": "synthetic.wav.transcript.txt",
+        "asr_job_id": null,
+        "file_index": null,
+        "raw_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "available": true,
+        "reason": null,
+        "registered_lecture_id": null
+      }
+    },
+    {
+      "schema": "MaterialItem",
+      "value": {
+        "item_id": "itm_00000000-0000-4000-8000-000000000001",
+        "kind": "assignment",
+        "title": "作业1",
+        "note": "第一章习题",
+        "revision": "itmrev_1",
+        "position": 0,
+        "members": [
+          {
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "kind": "assignment",
+            "filename": "homework.md",
+            "display_name": "作业1-第一份",
+            "revision": "matrev_1"
+          }
+        ],
+        "missing_member_ids": [],
+        "missing_count": 0,
+        "created_at": "2026-10-29T00:00:00Z",
+        "updated_at": "2026-10-29T00:00:00Z"
+      }
+    },
+    {
+      "schema": "MaterialTextPreview",
+      "value": {
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "filename": "homework.md",
+        "display_name": "作业1-第一份",
+        "kind": "assignment",
+        "text_revision": "auto_111111111111111111111111",
+        "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "origin": "plain_text",
+        "quality": "complete",
+        "quality_reasons": [],
+        "quality_pages": [],
+        "quality_summary": {},
+        "read_only_reason": null,
+        "blocks": [
+          {
+            "id": "blk_00001_0000",
+            "text": "已知 $a^2+b^2=c^2$",
+            "page": 1,
+            "slide": null,
+            "section": null,
+            "parser_position": {
+              "field": "page_idx",
+              "value": 0,
+              "basis": "zero_based"
+            },
+            "char_range": {
+              "start": 0,
+              "end": 18,
+              "unit": "codepoint"
+            },
+            "quality_status": "complete",
+            "quality_reason": "",
+            "source_block_id": "blk_00001_0000",
+            "source_range": {
+              "start": 0,
+              "end": 18,
+              "unit": "codepoint"
+            },
+            "mapping": "exact"
+          }
+        ],
+        "next_cursor": null,
+        "total_blocks": 1,
+        "total_chars": 18,
+        "status": "available",
+        "user_edited": false,
+        "edit_available": true,
+        "stale_user_revision": false,
+        "stale_text_revision": null
+      }
+    },
+    {
+      "schema": "ItemTextPreview",
+      "value": {
+        "item_id": "itm_00000000-0000-4000-8000-000000000001",
+        "item_revision": "itmrev_1",
+        "title": "作业1",
+        "note": "第一章习题",
+        "kind": "assignment",
+        "preview_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "members": [
+          {
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "material_revision": "matrev_1",
+            "filename": "homework.md",
+            "display_name": "作业1-第一份",
+            "kind": "assignment",
+            "text_revision": "auto_111111111111111111111111",
+            "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "available",
+            "quality": "complete",
+            "quality_reasons": [],
+            "origin": "plain_text",
+            "via_material_id": null,
+            "read_only_reason": null,
+            "user_edited": false,
+            "edit_available": true,
+            "stale_user_revision": false
+          }
+        ],
+        "missing_member_ids": [],
+        "sections": [
+          {
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "display_name": "作业1-第一份",
+            "filename": "homework.md",
+            "kind": "assignment",
+            "text_revision": "auto_111111111111111111111111",
+            "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "plain_text",
+            "quality": "complete",
+            "quality_reasons": [],
+            "read_only_reason": null,
+            "status": "available",
+            "blocks": [
+              {
+                "id": "blk_00001_0000",
+                "text": "已知 $a^2+b^2=c^2$",
+                "page": 1,
+                "slide": null,
+                "section": null,
+                "parser_position": {
+                  "field": "page_idx",
+                  "value": 0,
+                  "basis": "zero_based"
+                },
+                "char_range": {
+                  "start": 0,
+                  "end": 18,
+                  "unit": "codepoint"
+                },
+                "quality_status": "complete",
+                "quality_reason": "",
+                "source_block_id": "blk_00001_0000",
+                "source_range": {
+                  "start": 0,
+                  "end": 18,
+                  "unit": "codepoint"
+                },
+                "mapping": "exact"
+              }
+            ],
+            "placeholder": false,
+            "placeholder_reason": null,
+            "user_edited": false,
+            "edit_available": true,
+            "stale_user_revision": false
+          }
+        ],
+        "next_cursor": null,
+        "total_blocks": 1,
+        "total_chars": 18,
+        "total_units": 1,
+        "read_only_reason": null,
+        "edit_available": true
+      }
+    },
+    {
+      "schema": "TextRevision",
+      "value": {
+        "schema_version": 1,
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "text_revision": "txtrev_222222222222222222222222",
+        "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "material_revision": "matrev_1",
+        "parser_signature": "builtin-plain-text-v1",
+        "base_text_revision": "txtrev_111111111111111111111111",
+        "origin": "user_edit",
+        "blocks": [
+          {
+            "id": "blk_00001_0000",
+            "text": "已知 $a^3+b^3=c^3$",
+            "source_block_id": "blk_00001_0000",
+            "source_range": null,
+            "page": null,
+            "slide": null,
+            "section": null,
+            "parser_position": null,
+            "char_range": null,
+            "quality_status": "user_edited",
+            "quality_reason": "",
+            "mapping": "user_edited_unlocated"
+          }
+        ],
+        "created_at": "2026-10-29T00:00:00Z",
+        "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "restored_from_auto": false
+      }
+    },
+    {
+      "schema": "TextState",
+      "value": {
+        "schema_version": 1,
+        "revision": "txtstate_1",
+        "materials": {
+          "mat_00000000-0000-4000-8000-000000000001": {
+            "text_revision": "txtrev_222222222222222222222222",
+            "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "material_revision": "matrev_1",
+            "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "updated_at": "2026-10-29T00:00:00Z"
+          }
+        },
+        "updated_at": "2026-10-29T00:00:00Z"
+      }
+    },
+    {
+      "schema": "MaterialTextSaveResult",
+      "value": {
+        "material_id": "mat_00000000-0000-4000-8000-000000000001",
+        "material_revision": "matrev_1",
+        "text_revision": "txtrev_222222222222222222222222",
+        "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "origin": "user_edit",
+        "user_edited": true,
+        "reindex_required": true,
+        "study_rebuild_required": true,
+        "total_blocks": 1,
+        "total_chars": 18,
+        "state_revision": "txtstate_1",
+        "duplicate": false
+      }
+    },
+    {
+      "schema": "ItemTextSaveResult",
+      "value": {
+        "item_id": "itm_00000000-0000-4000-8000-000000000001",
+        "item_revision": "itmrev_1",
+        "preview_revision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "members": [
+          {
+            "material_id": "mat_00000000-0000-4000-8000-000000000001",
+            "text_revision": "txtrev_222222222222222222222222",
+            "effective_text_signature": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "reindex_required": true,
+        "study_rebuild_required": true,
+        "state_revision": "txtstate_1",
+        "duplicate": false
+      }
+    }
+  ]
+}

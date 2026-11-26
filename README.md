@@ -1,35 +1,31 @@
 # SelfLearn · 分科学习助手
 
-**把教材、课堂录音、问答和复习资料组织到同一个科目工作区。**
+SelfLearn 是面向大学自学与期末复习的科目工作台。把课件、教材、作业和课堂录音放进同一门课，再围绕自己的材料提问、订正错题、整理考点。课件可以先按页阅读，对照原页修正公式、图解或题目条件，再把确认过的版本用于检索和复习。
 
-SelfLearn 面向大学课程学习，在本地管理科目资料与学习记录，连接用户自行配置的 AI 服务，
-提供知识库问答、长录音转写、错题批改、考点整理和复习资料生成。
+*An AI study workspace for university courses. Review slides against their sources, transcribe lectures, and build searchable course notes with links back to the material.*
 
-*A subject-based AI study workspace with document RAG, lecture transcription, mistake tracking,
-review reports, and configurable model providers.*
+[首次安装](#环境准备) · [快速启动](#快速启动固定数据根) · [课件使用流程](#从一份课件开始) · [模型配置](#模型与供应商管理) · [更新记录](CHANGELOG.md)
 
-基于 [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) 裁剪和扩展，
-采用 [Apache-2.0](LICENSE) 许可；保留上游代码归属与许可。
-上游原版说明归档在 [UPSTREAM.md](UPSTREAM.md)，不代表本分支当前功能。
+## 从一份课件开始
 
-[快速启动](#快速启动固定数据根) · [模型配置](#模型与供应商管理) ·
-[当前边界](#导出报告与删除) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md)
+1. **建科目，上传材料。** 在科目资料页上传 PPT、PPTX，或把 PDF 的资料类型选为「课件」。仅有一种格式也能使用。开启自动识别后，默认逐页进行图像识别，也可以选「仅补读问题页」。转换后的 PDF 用于逐页对照，资料列表中仍保留一份课件。
+2. **打开预览，核对草稿。** 通读草稿，或勾选「只看待核对页」。点击「放大原页」检查指数、希腊字母、题目条件或图中关系。可修改本页正文、核对图解；有些图片页仍可能缺文，模型也可能把形近符号读错。若 PPT 转换后版式有变化，可以补充原软件导出的同版 PDF。
+3. **确认正文。** 整份确认后生成正式版本。暂时无法判定的内容可选择「部分确认并保留以上疑点」，保留不同读法和原页依据，方便复习时回查。
+4. **手动建索引。** 在资料页选择材料、预算和索引类型。检索索引用于找原文，学习索引用于关联知识点、原题和来源。上传、识别和确认课件都不会自动建立索引。
 
-## 可以做什么
+## 还可以做什么
 
-| 场景 | 当前实现 |
+| 场景 | 操作 |
 |---|---|
-| 按科目学习 | 独立科目工作台、知识库、错题、考点、知识点和学习画像；聊天可关联科目 |
-| 使用课程资料问答 | 上传文档、构建索引、按科目检索，展示来源与实际索引状态 |
-| 整理课堂录音 | 持久化转写任务、长音频自动切片、按序合并、失败片段续跑；支持阿里云千问 ASR |
-| 练习和复习 | AI 批改、错题记录、基于作答证据的掌握度、考点检测、PDF / Word 复习资料 |
-| 生成图表报告 | matplotlib 图表与 ODE 数值检查，经报告专用隔离执行器生成 PDF |
-| 管理多个模型来源 | 查询和缓存可用模型、参数来源与自动填入、供应商/连接分组、每轮思考强度、独立默认模型设置 |
-| 接入自有网关 | 具名自定义供应商、可改名称与图标，复用对应服务支持的协议 |
+| 整理课堂录音 | 将一堂课的多段录音归到同一课时，按顺序转写。查看教师强调、考试提醒及对应录音和时间，再把课堂重点纳入学习材料。 |
+| 对照两个格式 | 手中已有同版 PDF 和 PPTX 时，可以按页码配对或按内容查找对应页，在来源栏比较候选、批量保存选择并发布融合正文。 |
+| 建设科目资料库 | 按教材、课件、作业和往年试题归类，可备注和分组；预览解析文本、修改正文，并查看覆盖情况。 |
+| 练习与复习 | 记录错题与作答证据，查看知识点掌握情况，生成 PDF 或 Word 复习资料。 |
+| 使用自选模型 | 分别配置对话、嵌入、语音与视觉模型，查询服务端模型目录，也可接入兼容的学校网关。 |
 
-后端使用 Python / FastAPI，前端使用 Next.js / React；主要使用环境为 Ubuntu / WSL。
-运行数据保存在本地 `data/`，模型请求会发送到所选服务端；这不是默认离线运行的模型发行包。
-当前版本包括第一阶段稳定性修复及后续 ASR、模型发现与模型管理改进，仍处于持续完善中。
+项目使用 Python / FastAPI 和 Next.js / React，主要运行环境为 Ubuntu 或 WSL。资料和学习记录存放在本地 `data/`。启用云端解析、视觉识别或语音识别时，相关文件、页图或音频会发送到配置的服务，费用取决于供应商及用量。
+
+基于 [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) 开发，采用 [Apache-2.0](LICENSE) 许可。上游原版介绍见 [UPSTREAM.md](UPSTREAM.md)。
 
 ## 快速启动（固定数据根）
 
@@ -99,15 +95,11 @@ node ./scripts/dev.mjs
 
 ### 知识库与上传
 
-- **文档上传（index）**：服务端先做批量预检/私有 staging，再在科目 KB 事务内发布；页面展示的
-  `documents` 是当前权威索引源文件数，不是本次上传文件数或 chunk 数。排队/执行/重建、
-  `materials_in_sync` 和图片覆盖警告按服务端实际字段展示。
-- **音频上传（transcribe）**：短音频仍保留旧同步响应；两个科目页面的课堂录音改走
-  持久化异步 job（202 后轮询，按 180 秒连续切片、顺序合并、失败续跑）。全部片段完成后才把
-  音频与 `.transcript.txt` 发布到该科 `materials/lecture/`，**不会自动建立索引**；转写文本只是
-  填入考点检测框。二者不可混说。长录音需要显式配置 ffmpeg/ffprobe；没有工具时返回固定
-  `asr_dependency_unavailable`，不会假装转写成功。
-- **图片覆盖**：未测量时显示未知，跳过/未验证不能描述为完整；覆盖警告来自服务端固定文案。
+- **文档上传（prepare）**：服务端先做批量预检和存档，再进行识别、按设置自动修复并提供预览，
+  上传不自动建立索引。需要检索或提取学习内容时，在资料页选择范围、索引类型和预算后手动建立。
+  `documents` 表示当前资料源文件数；识别完成、待复核和实际索引覆盖分别显示。
+- **课堂录音**可按课时组织多段音频。长录音按序切片、合并转写，失败片段可续跑。提取结果区分课堂强调、明确考试提醒、往年考试回顾等类型，可回查所属课时、录音和可用时间范围。课堂重点作为独立材料供手动建索引。长音频处理依赖 ffmpeg 和 ffprobe。
+- **图解与覆盖**按页记录。函数图可保留图例、公式及曲线对应；几何断言或数值读法缺少依据时，草稿会保留疑点。可打开原图对照，按需采用、编辑或排除图解。
 - **PageIndex**：本 fork 通过既有 rag 工具提供文档树 **outline**（`retrieval_kind=outline`），
   不是 query-grounded passage，也没有 PageIndex MCP 深度检索传输。MCP SDK 仅保留为兼容依赖。
 - **知识点掌握度**：没有有效作答证据的聚合知识点显示为**未评估**（`mastery=null`、
@@ -128,13 +120,10 @@ node ./scripts/dev.mjs
 - 删除科目会清理学习树与公开产物树；两棵树先验证、再删除，registry 最后移除，失败不会报告成功。
   HTTP/WS与浏览器入口已在隔离环境验收，范围见第一阶段验收记录。
 
-### 启动/验收门
+### 部署与验收范围
 
 - S13/P50 已完成本机真实 bwrap 隔离、PNG/ODE、资源/清理及失败发布验收；S14 HTTP/WS和S15浏览器门也已通过。
 - 上述验收使用确定性 fake 模型与隔离数据，运行真实本地应用入口；不代表真实供应商质量、真实凭据有效性或生产部署通过。
-- 最近一次模型管理独立复核通过 5,247 项 Python 测试、568 项 Node 用例和 8 项 Chromium 场景；
-  20 项 Python 测试跳过。另有一次有界 Agnes 真实请求通过，不代表其他供应商均已实测。
-  详见 [更新记录](CHANGELOG.md)；原始本机验收证据不随源码公开。
 - 第一阶段已关闭，见 [验收与限制](plans/phase1/PHASE1_ACCEPTANCE.md)。
   S14 配置完整性事故保留[用户批准的单项例外](plans/phase1/data_baseline_exception.json)，不声称原配置已恢复。
 - 认证默认关闭时是单用户模式；启用 `auth.json` 后 `/api/*`、`/ws/*` 由 `dt_token` cookie 控制。
@@ -168,6 +157,7 @@ cd ..
 pip install -e ".[server]"          # API/Web 服务依赖
 pip install -e ".[cli]"             # CLI-only 依赖
 pip install -e ".[parse]"           # 可选文档解析引擎
+pip install -e ".[formula]"         # 可选，读取 PPTX 内嵌的 MathType 公式对象
 pip install -e ".[math-animator]"   # Manim 动画（另需系统 LaTeX/ffmpeg）
 pip install -e ".[dev]"             # server + 开发/测试工具
 pip install -e ".[all]"             # server + math-animator + dev
@@ -177,7 +167,7 @@ pip install -e ".[all]"             # server + math-animator + dev
 
 ## 工具链
 
-二进制与字体不入库（体积大 + 字体版权），首次运行前准备：
+按需准备功能依赖。生成 PDF 复习资料需要 Typst 与字体，以下为 Ubuntu / WSL 的配置示例。
 
 ```bash
 mkdir -p tools/bin tools/fonts
@@ -188,6 +178,7 @@ tar -xJf /tmp/typst.tar.xz -C /tmp/ && cp /tmp/typst-x86_64-unknown-linux-musl/t
 cp /mnt/c/Windows/Fonts/SimsunExtG.ttf /mnt/c/Windows/Fonts/msyh.ttc tools/fonts/ 2>/dev/null || true
 ```
 
+- **LibreOffice Impress**（`soffice`）、`bwrap`、`prlimit` 和 `timeout` 用于在隔离环境中将 PPT/PPTX 转成 PDF。建议安装课件所用字体，以减少替换引起的版式变化。
 - **Typst** v0.15.1（`tools/bin/typst`）：PDF 渲染（`--font-path tools/fonts` 提供 Microsoft YaHei / SimSun-ExtG）
 - **ffmpeg / ffprobe**：长录音探测、格式归一化与切片；路径配置见下方
 - **bubblewrap (`bwrap`)**：图表报告专用隔离执行；需要系统允许相应 namespace 能力，缺失或探测不通过会拒绝执行
@@ -212,7 +203,7 @@ cp /mnt/c/Windows/Fonts/SimsunExtG.ttf /mnt/c/Windows/Fonts/msyh.ttc tools/fonts
 
 ```
 POST /api/v1/subjects                                 新建科目
-POST /api/v1/subjects/{id}/knowledge/upload           上传材料（文档 index / 音频 transcribe）
+POST /api/v1/subjects/{id}/knowledge/upload           上传材料（文档 prepare / 音频 transcribe；索引需手动建立）
 POST /api/v1/subjects/{id}/knowledge/{kb}/query       RAG 检索
 POST /api/v1/subjects/{id}/wrong-book/check           AI 批改（错题自动入库）
 POST /api/v1/subjects/{id}/wrong-book/{eid}/attempt   记录作答 → 掌握度更新

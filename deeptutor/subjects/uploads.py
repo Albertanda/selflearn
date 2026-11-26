@@ -38,7 +38,7 @@ import re
 import shutil
 import stat
 import threading
-from typing import Any, Callable, Iterable, Iterator, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 import uuid
 
 from deeptutor.knowledge.naming import validate_knowledge_base_name
@@ -91,6 +91,15 @@ TYPE_BY_EXTENSION = {
 ALLOWED_TYPES = frozenset(
     {"textbook", "ppt", "board", "lecture", "assignment", "past_exam", "other"}
 )
+
+#: Fixed internal storage category for user-confirmed classroom notes. It is
+#: deliberately absent from ``ALLOWED_TYPES`` so a normal upload can never
+#: select it and bypass the cleaning/confirmation flow.
+LECTURE_NOTES_TYPE = "lecture_notes"
+LECTURE_NOTES_KB = "lecture-notes-kb"
+INTERNAL_CATEGORY_MAP = {
+    LECTURE_NOTES_TYPE: {"kind": "lecture", "kb_name": LECTURE_NOTES_KB},
+}
 
 STAGING_DIR_NAME = ".upload-staging"
 #: Read/write block for uploaded bytes (bounded memory, streamed end to end).
@@ -680,6 +689,8 @@ def reserve_index_task(
     action: str,
     materials_dir: str | None = None,
     lease: subject_operations.ActivityLease | None = None,
+    text_set_digest: str | None = None,
+    text_revisions: Mapping[str, str] | None = None,
 ) -> dict:
     """Reserve this KB for one index task; raises ``kb_busy`` if already held.
 
@@ -702,6 +713,12 @@ def reserve_index_task(
         "materials_dir": materials_dir,
         "lease": lease,
     }
+    if text_set_digest:
+        reservation["text_set_digest"] = str(text_set_digest)
+    if text_revisions:
+        reservation["text_revisions"] = {
+            str(key): str(value) for key, value in text_revisions.items()
+        }
     with _RESERVATIONS_LOCK:
         current = _RESERVATIONS.get(key)
         if current is not None:
@@ -710,7 +727,7 @@ def reserve_index_task(
     return reservation
 
 
-def clear_reservation(kb_dir: Path | str, *, task_id: str | None = None) -> bool:
+def clear_reservation(kb_dir: Path | str, *, task_id: str | None = None, release_lease: bool = True) -> bool:
     key = worker_key(kb_dir)
     with _RESERVATIONS_LOCK:
         current = _RESERVATIONS.get(key)
@@ -720,7 +737,7 @@ def clear_reservation(kb_dir: Path | str, *, task_id: str | None = None) -> bool
             return False
         _RESERVATIONS.pop(key, None)
     lease = current.get("lease")
-    if lease is not None:
+    if lease is not None and release_lease:
         lease.release()
     return True
 
@@ -731,11 +748,48 @@ def reservation_for(kb_dir: Path | str) -> dict | None:
         return dict(current) if current is not None else None
 
 
-def busy_state(kb_dir: Path | str) -> dict:
+def set_reservation_text_proof(
+    kb_dir: Path | str,
+    *,
+    task_id: str,
+    text_set_digest: str,
+    text_revisions: Mapping[str, str] | None = None,
+) -> bool:
+    """Attach the frozen effective-text proof to this task's reservation.
+
+    The finalizer writes this exact digest into the published index state, so an
+    edit that happened after the index read cannot be silently labelled as
+    covered.  A stale/foreign callback writes nothing.
+    """
+    key = worker_key(kb_dir)
+    with _RESERVATIONS_LOCK:
+        current = _RESERVATIONS.get(key)
+        if current is None or str(current.get("task_id") or "") != str(task_id):
+            return False
+        current["text_set_digest"] = str(text_set_digest)
+        if text_revisions is not None:
+            current["text_revisions"] = {
+                str(item): str(revision)
+                for item, revision in text_revisions.items()
+            }
+        return True
+
+
+def busy_state(kb_dir: Path | str, *, ignore_task_id: str | None = None) -> dict:
     """Everything that must block a same-KB upload, in one read-only view."""
     reservation = reservation_for(kb_dir)
     worker = _pipeline_state(worker_key(kb_dir))
     queued = reservation is not None and not bool(worker.get("alive"))
+    durable_busy = False
+    candidate = Path(kb_dir)
+    # Only registered subject KBs participate; this never redirects a global
+    # KB through a subject namespace or creates files on a status read.
+    if candidate.parent.name == "knowledge_bases":
+        subject_id = candidate.parent.parent.name
+        if store.is_valid_subject_id(subject_id) and store.get_subject(subject_id) is not None:
+            if store.subject_kb_base_dir(subject_id).resolve() == candidate.parent.resolve():
+                from deeptutor.subjects import workbench_jobs
+                durable_busy = workbench_jobs.active_for_kb(subject_id, candidate.name, ignore_task_id=ignore_task_id)
     return {
         "key": worker_key(kb_dir),
         "reserved": reservation is not None,
@@ -743,13 +797,13 @@ def busy_state(kb_dir: Path | str) -> dict:
         "worker_alive": bool(worker.get("alive")),
         "worker_registered": bool(worker.get("registered")),
         "queued": queued,
-        "busy": reservation is not None or bool(worker.get("alive")),
+        "busy": reservation is not None or bool(worker.get("alive")) or durable_busy,
         "task_id": (reservation or {}).get("task_id"),
     }
 
 
-def assert_kb_not_busy(kb_dir: Path | str) -> dict:
-    state = busy_state(kb_dir)
+def assert_kb_not_busy(kb_dir: Path | str, *, ignore_task_id: str | None = None) -> dict:
+    state = busy_state(kb_dir, ignore_task_id=ignore_task_id)
     if state["busy"]:
         raise subject_error(ErrorCode.KB_BUSY)
     return state
@@ -757,12 +811,23 @@ def assert_kb_not_busy(kb_dir: Path | str) -> dict:
 
 def reset_registry_for_tests() -> None:  # pragma: no cover - test helper
     with _RESERVATIONS_LOCK:
+        entries = list(_RESERVATIONS.values())
         leases = [
             entry.get("lease") for entry in _RESERVATIONS.values() if entry.get("lease")
         ]
         _RESERVATIONS.clear()
     for lease in leases:
         lease.release()
+    # Explicit fixture teardown simulates abandoning queued work. Keep durable
+    # workbench records truthful instead of leaving a live-owner queued token.
+    from deeptutor.subjects import workbench_jobs
+    for entry in entries:
+        subject_id = str(entry.get("subject_id") or "")
+        if not store.is_valid_subject_id(subject_id) or store.get_subject(subject_id) is None:
+            continue
+        for job in workbench_jobs.list_job_records(subject_id):
+            if job.get("task_id") == entry.get("task_id") and job.get("status") in ("queued", "running"):
+                workbench_jobs.complete_job(subject_id, job["job_id"], status="interrupted", phase="fixture_teardown")
 
 
 # ---------------------------------------------------------------------------
@@ -792,6 +857,10 @@ class CommitHooks:
     prepare_kb: Callable[[bool], None] | None = None
     write_record: Callable[[int], None] | None = None
     register_task: Callable[[bool], None] | None = None
+    #: The SUB-R1 logical catalog is written *last*, after the bytes, manifest,
+    #: KB record and task reservation are in place.  A failure rolls the whole
+    #: publication back using the existing Rollback scope.
+    commit_catalog: Callable[["CommitResult"], None] | None = None
 
 
 def _backup_or_remove(
@@ -933,7 +1002,7 @@ def commit_documents(
     result = CommitResult("index", plan.kb_type, plan.kb_name, names=plan.names)
 
     with json_store.json_transaction(kb_dir):
-        assert_kb_not_busy(kb_dir)
+        assert_kb_not_busy(kb_dir, ignore_task_id=task_id)
 
         # The KB tree we just created is part of this batch: any failure below
         # must remove it again, not leave an empty registered-looking library.
@@ -1030,6 +1099,13 @@ def commit_documents(
             # rolled back instead of reporting a success that will never run.
             if hooks.register_task is not None:
                 hooks.register_task(new_kb)
+
+            # Last: the independent material identity.  The background task
+            # only starts after the response, so it cannot observe a half
+            # publication; if this write fails, the rollback below removes the
+            # bytes and clears the reservation.
+            if hooks.commit_catalog is not None:
+                hooks.commit_catalog(result)
         except BaseException as exc:
             restore_or_fail(rollback, exc)
 
@@ -1110,7 +1186,18 @@ def commit_transcripts(
                 _write_text_atomic(target, str(transcript.get("text", "")))
         except BaseException as exc:
             restore_or_fail(rollback, exc)
-        return result
+    # The transcript publication is authoritative even if the independent
+    # catalog projection cannot be refreshed (for example a legacy catalog is
+    # read-only during an old call). A failure is visible in source listing,
+    # which reads the published transcript directly; it must not turn a
+    # successful ASR publication into a false failure.
+    try:
+        from deeptutor.subjects import material_catalog
+
+        material_catalog.sync_transcripts_from_disk(subject_id, filenames=plan.names)
+    except Exception:
+        logger.warning("Could not sync ASR transcript into material catalog", exc_info=True)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1195,6 +1282,7 @@ def _publish_index_state(
                 "documents": current.get("documents"),
                 "task_id": current.get("task_id"),
                 "updated_at": current.get("updated_at"),
+                "text_set_digest": current.get("text_set_digest"),
             }
         else:
             previous = current.get("last_ready")
@@ -1210,6 +1298,16 @@ def _publish_index_state(
         "reason": reason,
         "updated_at": manifest_mod.utc_now(),
     }
+    text_digest = str(reservation.get("text_set_digest") or "")
+    if text_digest:
+        state["text_set_digest"] = text_digest
+    text_revisions = reservation.get("text_revisions")
+    if isinstance(text_revisions, dict) and text_revisions:
+        state["text_revisions"] = {
+            str(key): str(value)
+            for key, value in text_revisions.items()
+            if isinstance(key, str) and isinstance(value, str)
+        }
     if previous is not None:
         state["last_ready"] = previous
     try:
@@ -1263,7 +1361,7 @@ def _mark_task_failed(task_id: str, reason: str) -> None:
     )
 
 
-def finalize_reserved_task(kb_dir: Path | str, task_id: str) -> dict:
+def finalize_reserved_task(kb_dir: Path | str, task_id: str, *, keep_lease: bool = False) -> dict:
     """Record which source fingerprint the finished task actually produced.
 
     A reservation that is no longer *this* task's is a stale callback: it writes
@@ -1304,7 +1402,7 @@ def finalize_reserved_task(kb_dir: Path | str, task_id: str) -> dict:
             task_id,
             str(result.get("reason") or "error"),
         )
-    clear_reservation(kb_dir, task_id=task_id)
+    clear_reservation(kb_dir, task_id=task_id, release_lease=not keep_lease)
     return result
 
 
@@ -1367,7 +1465,7 @@ async def _run_reserved_index_task(
 
 
 def _abort_reserved_task(
-    kb_dir: Path | str, task_id: str, reservation: dict, reason: str
+    kb_dir: Path | str, task_id: str, reservation: dict, reason: str, *, keep_lease: bool = False
 ) -> dict:
     """Fail a queued task whose sources no longer match, without indexing."""
     result = _publish_index_state(kb_dir, task_id, reservation, ok=False, reason=reason)
@@ -1378,7 +1476,7 @@ def _abort_reserved_task(
         task_id,
         reason,
     )
-    clear_reservation(kb_dir, task_id=task_id)
+    clear_reservation(kb_dir, task_id=task_id, release_lease=not keep_lease)
     return result
 
 
@@ -1412,6 +1510,7 @@ __all__ = [
     "read_kb_status",
     "reservation_for",
     "reserve_index_task",
+    "set_reservation_text_proof",
     "reset_registry_for_tests",
     "revert_kb_config_entry",
     "revert_knowledge_record",

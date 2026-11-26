@@ -52,7 +52,8 @@ export type ServiceName =
   | "stt"
   | "imagegen"
   | "videogen"
-  | "vision";
+  | "vision"
+  | "rerank";
 
 export type CatalogModel = {
   id: string;
@@ -127,6 +128,9 @@ export type CatalogProfile = {
 export type CatalogService = {
   active_profile_id: string | null;
   active_model_id?: string | null;
+  /** Rerank only: a saved active reference is not an enable switch. */
+  enabled?: boolean;
+  top_n?: number | null;
   profiles: CatalogProfile[];
 };
 
@@ -157,6 +161,7 @@ export type Catalog = {
     imagegen: CatalogService;
     videogen: CatalogService;
     vision: CatalogService;
+    rerank: CatalogService;
   };
 };
 
@@ -216,6 +221,7 @@ export type ProviderOption = {
   default_dim?: string;
   default_model?: string;
   default_voice?: string;
+  default_response_format?: string;
   auth_mode?: "api_key" | "oauth";
   // Search providers only, from the backend SEARCH_PROVIDERS spec table:
   // which connection fields the provider consumes, whether missing ones fall
@@ -376,6 +382,12 @@ export function defaultCatalog(): Catalog {
         profiles: [],
       },
       vision: { active_profile_id: null, active_model_id: null, profiles: [] },
+      rerank: {
+        enabled: false,
+        active_profile_id: null,
+        active_model_id: null,
+        profiles: [],
+      },
     },
   };
 }
@@ -680,6 +692,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [theme, setTheme] = useState<UiSettings["theme"]>("snow");
   const [language, setLanguage] = useState<UiSettings["language"]>("en");
+  const languageChanged = useRef(false);
   const [responseLanguage, setResponseLanguage] =
     useState<UiSettings["response_language"]>("en");
   const [catalog, setCatalog] = useState<Catalog>(defaultCatalog());
@@ -707,6 +720,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     imagegen: [],
     videogen: [],
     vision: [],
+    rerank: [],
   });
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
@@ -793,7 +807,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         setCatalogEditable(false);
       }
       setTheme(payload.ui.theme);
-      setLanguage(payload.ui.language);
+      if (!languageChanged.current) setLanguage(payload.ui.language);
       setResponseLanguage(payload.ui.response_language ?? payload.ui.language);
       // Writes the backend-loaded values into app-shell storage and dispatches
       // the code-block settings event; AppShellContext (the single source) picks
@@ -868,6 +882,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateLanguage = useCallback(async (next: UiSettings["language"]) => {
+    languageChanged.current = true;
     setLanguage(next);
     writeStoredLanguage(next);
     await persistUiSettingsPatch({ language: next });
@@ -1002,7 +1017,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             ...(service === "tts"
               ? {
                   voice: providerOption?.default_voice ?? "",
-                  response_format: "mp3",
+                  response_format: providerOption?.default_response_format ?? "mp3",
                 }
               : {}),
           });
@@ -1105,7 +1120,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           ...(service === "tts"
             ? {
                 voice: providerOption?.default_voice ?? "",
-                response_format: "mp3",
+                response_format: providerOption?.default_response_format ?? "mp3",
               }
             : {}),
         });

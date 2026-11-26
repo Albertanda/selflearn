@@ -79,6 +79,7 @@ export default function SimpleMarkdownRenderer({
   content,
   className = "",
   variant = "default",
+  disableImages = false,
 }: MarkdownRendererProps) {
   const normalizedContent = useMemo(
     () => normalizeMarkdownForDisplay(content),
@@ -427,7 +428,7 @@ export default function SimpleMarkdownRenderer({
       );
     },
     img: ({ node, src, alt, ...props }: any) => (
-      <img
+      disableImages ? <span data-blocked-image>{alt || ""}</span> : <img
         src={src}
         alt={alt || ""}
         loading="lazy"

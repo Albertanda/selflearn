@@ -70,9 +70,7 @@ class MinerUConfig:
         return None if self.language.lower() == "auto" else self.language
 
 
-def resolve_mineru_config() -> MinerUConfig:
-    """Load the effective MinerU config from ``document_parsing.json`` (+ env overrides)."""
-    settings = load_mineru_settings()
+def _config_from_slice(settings: dict) -> MinerUConfig:
     return MinerUConfig(
         mode=str(settings.get("mode") or MINERU_MODE_LOCAL),
         api_base_url=str(settings.get("api_base_url") or "https://mineru.net"),
@@ -89,4 +87,47 @@ def resolve_mineru_config() -> MinerUConfig:
     )
 
 
-__all__ = ["MinerUConfig", "MinerUError", "resolve_mineru_config"]
+def resolve_mineru_config() -> MinerUConfig:
+    """Load the effective MinerU config from ``document_parsing.json`` (+ env overrides)."""
+    settings = load_mineru_settings()
+    return _config_from_slice(settings)
+
+
+def resolve_mineru_config_readonly() -> MinerUConfig:
+    """Resolve MinerU config without creating/migrating settings files.
+
+    Used by frozen per-call requests (credentials and endpoint are transport
+    details, not frozen output knobs). A GET must never reach this through a
+    write, and a per-call parse must not normalize the global settings file.
+    """
+
+    import json
+
+    from deeptutor.services.config import runtime_settings as rs
+
+    service = rs.get_runtime_settings_service()
+    path = service.path_for(rs.DOCUMENT_PARSING_SETTINGS_NAME)
+    raw: dict = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                raw = loaded
+        except Exception:
+            raw = {}
+    normalized = service._normalize_document_parsing(
+        {**rs.DEFAULT_DOCUMENT_PARSING_SETTINGS, **raw}
+    )
+    slice_ = dict(
+        (normalized.get("engines") or {}).get("mineru") or {}
+    )
+    slice_ = service._apply_mineru_process_overrides(slice_)
+    return _config_from_slice(slice_)
+
+
+__all__ = [
+    "MinerUConfig",
+    "MinerUError",
+    "resolve_mineru_config",
+    "resolve_mineru_config_readonly",
+]

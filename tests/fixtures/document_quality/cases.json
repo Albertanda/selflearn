@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "policy_version": "dq01-content-coverage-v1",
+  "cases": [
+    {"id": "title_only_missing_body", "kind": "pdf", "expected": "definite_gap",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "title", "required": true, "order": 0, "bbox": [0.1,0.1,0.9,0.2], "evidence_kind": "parser_layout", "region_status": "located", "text": "Chapter 1"},
+       {"kind": "body", "required": true, "order": 1, "bbox": [0.1,0.3,0.9,0.8], "evidence_kind": "parser_layout", "region_status": "located", "text": "Definition and example with two events."}
+     ]}, "candidate": "Chapter 1"},
+    {"id": "footer_only_missing_body", "kind": "pdf", "expected": "definite_gap",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "body", "required": true, "order": 0, "bbox": [0.1,0.25,0.9,0.7], "evidence_kind": "parser_layout", "region_status": "located", "text": "Main body theorem and proof."},
+       {"kind": "footer", "required": false, "order": 1, "bbox": [0.1,0.93,0.9,0.98], "evidence_kind": "parser_layout", "region_status": "located", "text": "page 3"}
+     ]}, "candidate": "page 3"},
+    {"id": "blank_page", "kind": "pdf", "expected": "covered",
+     "inventory": {"scope_state": "complete", "regions": []}, "candidate": " "},
+    {"id": "short_definition_complete", "kind": "pdf", "expected": "covered",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "body", "required": true, "order": 0, "bbox": [0.1,0.2,0.8,0.4], "evidence_kind": "parser_layout", "region_status": "located", "text": "A group is a set with an operation."}
+     ]}, "candidate": "A group is a set with an operation."},
+    {"id": "pure_formula_complete", "kind": "pdf", "expected": "covered",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "formula", "required": true, "order": 0, "bbox": [0.2,0.3,0.8,0.6], "evidence_kind": "parser_layout", "region_status": "located", "text": "$x_0^2 + y_0^2 = 1$"}
+     ]}, "candidate": "$x_0^2 + y_0^2 = 1$"},
+    {"id": "table_complete", "kind": "pdf", "expected": "covered",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "table", "required": true, "order": 0, "bbox": [0.1,0.2,0.9,0.7], "evidence_kind": "parser_layout", "region_status": "located", "text": "x | y\n1 | 2"}
+     ]}, "candidate": "x | y\n1 | 2"},
+    {"id": "code_indent_loss", "kind": "pdf", "expected": "definite_gap",
+     "inventory": {"scope_state": "complete", "regions": [
+       {"kind": "code", "required": true, "order": 0, "bbox": [0.1,0.2,0.9,0.7], "evidence_kind": "source_structure", "region_status": "located", "text": "def f():\n    return 1"}
+     ]}, "candidate": "def f():\nreturn 1"},
+    {"id": "unknown_inventory", "kind": "pdf", "expected": "unknown",
+     "inventory": {"scope_state": "unknown", "regions": []}, "candidate": "title"},
+    {"id": "large_figure_unreviewed", "kind": "pptx", "expected": "unknown",
+     "inventory": {"scope_state": "partial", "regions": [
+       {"kind": "title", "required": true, "order": 0, "bbox": [0.1,0.1,0.8,0.2], "evidence_kind": "source_structure", "region_status": "located", "text": "Photosynthesis"},
+       {"kind": "figure", "required": true, "order": 1, "bbox": [0.1,0.3,0.9,0.9], "evidence_kind": "source_structure", "region_status": "located"}
+     ]}, "candidate": "Photosynthesis"}
+  ]
+}

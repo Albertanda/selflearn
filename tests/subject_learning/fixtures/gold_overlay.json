@@ -1,0 +1,1086 @@
+{
+  "schema_version": 1,
+  "overlay_id": "sl01-coordinator-gold-v2",
+  "base": {
+    "corpus_sha256": "eb7def6b1142c0f34da7b347b9bce9abb5d882529b3f6a9c3b450b59506b2bbf",
+    "queries_sha256": "0e9b313a4cfa1255bb8f21e5dd9c200817ba53936cbac85a94527cb12cfe4196",
+    "freeze_hash": "125b9cc00fd979572aac5aa62ed80e37e930b412bffe112c6c007da60ef9da36"
+  },
+  "provenance": {
+    "author": "SL-01 independent review agent",
+    "method": "Copy existing relevant references at grade 2 and existing excluded references at grade 0; every unjudged block defaults to grade 0. No grade 1 is inferred from rankings.",
+    "effective_from": "Current base hashes only; earlier frozen label bodies and independent correction records were not preserved and cannot be reconstructed.",
+    "quality_claim": "Scoring compatibility overlay, not a retrospective endorsement of every original annotation."
+  },
+  "default_relevance": 0,
+  "entities": {
+    "sci-main-b1": "question:sci-ramp",
+    "sci-main-b2": "question:sci-ramp",
+    "sci-main-b3": "block:sci-main-b3",
+    "sci-main-b4": "block:sci-main-b4",
+    "sci-main-b5": "block:sci-main-b5",
+    "sci-main-b6": "block:sci-main-b6",
+    "sci-supp-b1": "block:sci-supp-b1",
+    "sci-supp-b2": "block:sci-supp-b2",
+    "sci-supp-b3": "block:sci-supp-b3",
+    "sci-supp-b4": "block:sci-supp-b4",
+    "sci-prac-b1": "block:sci-prac-b1",
+    "sci-prac-b2": "block:sci-prac-b2",
+    "sci-prac-b3": "block:sci-prac-b3",
+    "sci-prac-b4": "block:sci-prac-b4",
+    "sci-exam-b1": "block:sci-exam-b1",
+    "sci-exam-b2": "block:sci-exam-b2",
+    "sci-exam-b3": "block:sci-exam-b3",
+    "sci-exam-b4": "block:sci-exam-b4",
+    "cs-main-b1": "block:cs-main-b1",
+    "cs-main-b2": "block:cs-main-b2",
+    "cs-main-b3": "block:cs-main-b3",
+    "cs-main-b4": "block:cs-main-b4",
+    "cs-main-b5": "block:cs-main-b5",
+    "cs-main-b6": "block:cs-main-b6",
+    "cs-main-b7": "block:cs-main-b7",
+    "cs-supp-b1": "block:cs-supp-b1",
+    "cs-supp-b2": "block:cs-supp-b2",
+    "cs-supp-b3": "block:cs-supp-b3",
+    "cs-supp-b4": "block:cs-supp-b4",
+    "cs-prac-b1": "block:cs-prac-b1",
+    "cs-prac-b2": "block:cs-prac-b2",
+    "cs-prac-b3": "block:cs-prac-b3",
+    "cs-prac-b4": "block:cs-prac-b4",
+    "cs-prac-b5": "block:cs-prac-b5",
+    "cs-prac-b6": "block:cs-prac-b6",
+    "cs-exam-b1": "block:cs-exam-b1",
+    "cs-exam-b2": "block:cs-exam-b2",
+    "cs-exam-b3": "block:cs-exam-b3",
+    "cs-exam-b4": "block:cs-exam-b4",
+    "bus-main-b1": "block:bus-main-b1",
+    "bus-main-b2": "block:bus-main-b2",
+    "bus-main-b3": "block:bus-main-b3",
+    "bus-main-b4": "block:bus-main-b4",
+    "bus-main-b5": "block:bus-main-b5",
+    "bus-main-b6": "block:bus-main-b6",
+    "bus-supp-b1": "block:bus-supp-b1",
+    "bus-supp-b2": "block:bus-supp-b2",
+    "bus-supp-b3": "block:bus-supp-b3",
+    "bus-supp-b4": "block:bus-supp-b4",
+    "bus-prac-b1": "block:bus-prac-b1",
+    "bus-prac-b2": "block:bus-prac-b2",
+    "bus-prac-b3": "block:bus-prac-b3",
+    "bus-prac-b4": "block:bus-prac-b4",
+    "bus-exam-b1": "block:bus-exam-b1",
+    "bus-exam-b2": "block:bus-exam-b2",
+    "bus-exam-b3": "block:bus-exam-b3",
+    "bus-exam-b4": "block:bus-exam-b4",
+    "hum-main-b1": "block:hum-main-b1",
+    "hum-main-b2": "block:hum-main-b2",
+    "hum-main-b3": "block:hum-main-b3",
+    "hum-main-b4": "block:hum-main-b4",
+    "hum-main-b5": "block:hum-main-b5",
+    "hum-main-b6": "block:hum-main-b6",
+    "hum-supp-b1": "block:hum-supp-b1",
+    "hum-supp-b2": "block:hum-supp-b2",
+    "hum-supp-b3": "block:hum-supp-b3",
+    "hum-supp-b4": "block:hum-supp-b4",
+    "hum-prac-b1": "block:hum-prac-b1",
+    "hum-prac-b2": "block:hum-prac-b2",
+    "hum-prac-b3": "block:hum-prac-b3",
+    "hum-prac-b4": "block:hum-prac-b4",
+    "hum-exam-b1": "block:hum-exam-b1",
+    "hum-exam-b2": "block:hum-exam-b2",
+    "hum-exam-b3": "block:hum-exam-b3",
+    "hum-exam-b4": "block:hum-exam-b4",
+    "law-main-b1": "block:law-main-b1",
+    "law-main-b2": "block:law-main-b2",
+    "law-main-b3": "block:law-main-b3",
+    "law-main-b4": "block:law-main-b4",
+    "law-main-b5": "block:law-main-b5",
+    "law-main-b6": "block:law-main-b6",
+    "law-supp-b1": "block:law-supp-b1",
+    "law-supp-b2": "block:law-supp-b2",
+    "law-supp-b3": "block:law-supp-b3",
+    "law-supp-b4": "block:law-supp-b4",
+    "law-prac-b1": "block:law-prac-b1",
+    "law-prac-b2": "block:law-prac-b2",
+    "law-prac-b3": "block:law-prac-b3",
+    "law-prac-b4": "block:law-prac-b4",
+    "law-exam-b1": "block:law-exam-b1",
+    "law-exam-b2": "block:law-exam-b2",
+    "law-exam-b3": "block:law-exam-b3",
+    "law-exam-b4": "block:law-exam-b4",
+    "lang-main-b1": "block:lang-main-b1",
+    "lang-main-b2": "block:lang-main-b2",
+    "lang-main-b3": "block:lang-main-b3",
+    "lang-main-b4": "block:lang-main-b4",
+    "lang-main-b5": "block:lang-main-b5",
+    "lang-main-b6": "block:lang-main-b6",
+    "lang-supp-b1": "block:lang-supp-b1",
+    "lang-supp-b2": "block:lang-supp-b2",
+    "lang-supp-b3": "block:lang-supp-b3",
+    "lang-supp-b4": "block:lang-supp-b4",
+    "lang-supp-b5": "block:lang-supp-b5",
+    "lang-prac-b1": "block:lang-prac-b1",
+    "lang-prac-b2": "block:lang-prac-b2",
+    "lang-prac-b3": "block:lang-prac-b3",
+    "lang-prac-b4": "block:lang-prac-b4",
+    "lang-exam-b1": "block:lang-exam-b1",
+    "lang-exam-b2": "block:lang-exam-b2",
+    "lang-exam-b3": "block:lang-exam-b3",
+    "lang-exam-b4": "block:lang-exam-b4"
+  },
+  "entity_merges": [
+    {
+      "entity_id": "question:sci-ramp",
+      "block_ids": [
+        "sci-main-b1",
+        "sci-main-b2"
+      ],
+      "reason": "Adjacent authored pages form the same ramp exercise: page 1 states mass/rest/height/frictionless ramp; page 2 continues its g/speed/unit question and answer. This merges overlapping question evidence, not the distinct speed and velocity concepts."
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q_sci_01",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_02",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_03",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_04",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_supp",
+          "block_id": "sci-supp-b4",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_05",
+      "judgments": [
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_sci_07",
+      "judgments": [
+        {
+          "material_id": "mat_sci_exam",
+          "block_id": "sci-exam-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_08",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_supp",
+          "block_id": "sci-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_09",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b6",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "sci_frozen_cross",
+      "judgments": [
+        {
+          "material_id": "mat_sci_practice",
+          "block_id": "sci-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_11",
+      "judgments": [
+        {
+          "material_id": "mat_sci_practice",
+          "block_id": "sci-prac-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_sci_12",
+      "judgments": [
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b5",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b4",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_01",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_02",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_03",
+      "judgments": [
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_04",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_05",
+      "judgments": [
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_cs_07",
+      "judgments": [
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_exam",
+          "block_id": "cs-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_08",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_09",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b7",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b6",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_10",
+      "judgments": [
+        {
+          "material_id": "mat_cs_supp",
+          "block_id": "cs-supp-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_practice",
+          "block_id": "cs-prac-b6",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_11",
+      "judgments": [
+        {
+          "material_id": "mat_cs_practice",
+          "block_id": "cs-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_cs_12",
+      "judgments": [
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b5",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b4",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_01",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_02",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_03",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_04",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_05",
+      "judgments": [
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_bus_07",
+      "judgments": [
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_exam",
+          "block_id": "bus-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_08",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_supp",
+          "block_id": "bus-supp-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_09",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_sci_main",
+          "block_id": "sci-main-b6",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_10",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_supp",
+          "block_id": "bus-supp-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_11",
+      "judgments": [
+        {
+          "material_id": "mat_bus_practice",
+          "block_id": "bus-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_bus_12",
+      "judgments": [
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b5",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_bus_main",
+          "block_id": "bus-main-b4",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_01",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_02",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_03",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_04",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_05",
+      "judgments": [
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_hum_07",
+      "judgments": [
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_exam",
+          "block_id": "hum-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_08",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_09",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_cs_main",
+          "block_id": "cs-main-b7",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_10",
+      "judgments": [
+        {
+          "material_id": "mat_hum_supp",
+          "block_id": "hum-supp-b1",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_11",
+      "judgments": [
+        {
+          "material_id": "mat_hum_practice",
+          "block_id": "hum-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_hum_12",
+      "judgments": [
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b5",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_hum_main",
+          "block_id": "hum-main-b4",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_01",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_02",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_03",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_04",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_05",
+      "judgments": [
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_law_07",
+      "judgments": [
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_exam",
+          "block_id": "law-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_08",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_09",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b6",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_10",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_supp",
+          "block_id": "law-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_11",
+      "judgments": [
+        {
+          "material_id": "mat_law_practice",
+          "block_id": "law-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_law_12",
+      "judgments": [
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b5",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b4",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_01",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_02",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b5",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_03",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_04",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b4",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b1",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_05",
+      "judgments": [
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_06",
+      "judgments": []
+    },
+    {
+      "query_id": "q_lang_07",
+      "judgments": [
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_exam",
+          "block_id": "lang-exam-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_08",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b3",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_09",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b6",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_law_main",
+          "block_id": "law-main-b6",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_10",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_supp",
+          "block_id": "lang-supp-b3",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_11",
+      "judgments": [
+        {
+          "material_id": "mat_lang_practice",
+          "block_id": "lang-prac-b2",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "query_id": "q_lang_12",
+      "judgments": [
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b2",
+          "relevance": 2
+        },
+        {
+          "material_id": "mat_lang_main",
+          "block_id": "lang-main-b1",
+          "relevance": 0
+        }
+      ]
+    }
+  ]
+}

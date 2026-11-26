@@ -149,7 +149,7 @@ function HtmlRenderer({ html }: { html: string }) {
       const contentUrl = URL.createObjectURL(
         new Blob([prepared], { type: "text/html" }),
       );
-      const wrapper = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Visualization</title><style>html,body,iframe{height:100%;width:100%;margin:0;border:0;}</style></head><body><iframe sandbox="allow-scripts" src="${contentUrl}"></iframe></body></html>`;
+      const wrapper = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t("Visualization")}</title><style>html,body,iframe{height:100%;width:100%;margin:0;border:0;}</style></head><body><iframe sandbox="allow-scripts" src="${contentUrl}"></iframe></body></html>`;
       const url = URL.createObjectURL(
         new Blob([wrapper], { type: "text/html" }),
       );
@@ -479,10 +479,10 @@ export default function VisualizationViewer({
           {result.render_type === "svg"
             ? "SVG"
             : result.render_type === "mermaid"
-              ? `Mermaid · ${result.analysis.chart_type || "diagram"}`
+              ? `Mermaid · ${result.analysis.chart_type || t("diagram")}`
               : result.render_type === "html"
-                ? `HTML · ${result.analysis.chart_type || "interactive"}`
-                : `Chart.js · ${result.analysis.chart_type || "chart"}`}
+                ? `HTML · ${result.analysis.chart_type || t("interactive")}`
+                : `Chart.js · ${result.analysis.chart_type || t("chart")}`}
         </span>
       </div>
 
@@ -523,8 +523,8 @@ export default function VisualizationViewer({
                 {result.render_type === "svg"
                   ? "SVG"
                   : result.render_type === "mermaid"
-                    ? `Mermaid · ${result.analysis.chart_type || "diagram"}`
-                    : `Chart.js · ${result.analysis.chart_type || "chart"}`}
+                    ? `Mermaid · ${result.analysis.chart_type || t("diagram")}`
+                    : `Chart.js · ${result.analysis.chart_type || t("chart")}`}
               </div>
               <button
                 type="button"

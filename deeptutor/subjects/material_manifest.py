@@ -21,6 +21,7 @@ the record" and "there was no record" must not look the same.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import datetime as _dt
 import hashlib
 import json
@@ -28,6 +29,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import threading
 from typing import Any, Iterable, Sequence
 
 from deeptutor.services.rag.file_routing import FileTypeRouter
@@ -83,12 +85,46 @@ def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+_DIGEST_CACHE: "OrderedDict[tuple[Any, ...], str]" = OrderedDict()
+_DIGEST_LOCK = threading.RLock()
+_DIGEST_LIMIT = 4096
+
+
+def _stat_key(info: os.stat_result) -> tuple[int, ...]:
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def _sha256_file(path: Path) -> str:
-    hasher = hashlib.sha256()
-    with open(path, "rb") as handle:
+    """Cache only stable, regular files, scoped by their absolute path and identity."""
+    path = Path(path).absolute()
+    before = os.lstat(path)
+    if not stat.S_ISREG(before.st_mode):
+        raise OSError("source is not a regular file")
+    key = (str(path), *_stat_key(before))
+    with _DIGEST_LOCK:
+        value = _DIGEST_CACHE.get(key)
+        if value is not None:
+            if _stat_key(os.lstat(path)) != _stat_key(before):
+                raise OSError("source changed during cache lookup")
+            _DIGEST_CACHE.move_to_end(key)
+            return value
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as handle:
+        if _stat_key(os.fstat(handle.fileno())) != _stat_key(before):
+            raise OSError("source changed before hashing")
+        hasher = hashlib.sha256()
         for block in iter(lambda: handle.read(_READ_CHUNK), b""):
             hasher.update(block)
-    return hasher.hexdigest()
+        after = os.fstat(handle.fileno())
+    if _stat_key(after) != _stat_key(before) or _stat_key(os.lstat(path)) != _stat_key(before):
+        raise OSError("source changed during hashing")
+    value = hasher.hexdigest()
+    with _DIGEST_LOCK:
+        _DIGEST_CACHE[key] = value
+        _DIGEST_CACHE.move_to_end(key)
+        while len(_DIGEST_CACHE) > _DIGEST_LIMIT:
+            _DIGEST_CACHE.popitem(last=False)
+    return value
 
 
 def _walk_error(error: OSError) -> None:
@@ -334,6 +370,11 @@ def _validate_ready_record(value: Any, *, corrupt) -> dict | None:
     }
     if value.get("shape") is not None and isinstance(value.get("shape"), str):
         record["shape"] = value["shape"]
+    if value.get("text_set_digest") is not None:
+        text_digest = value.get("text_set_digest")
+        if not isinstance(text_digest, str) or not _HASH_RE.match(text_digest):
+            raise corrupt("索引状态的 last_ready 正文摘要非法")
+        record["text_set_digest"] = text_digest
     return record
 
 
@@ -364,6 +405,23 @@ def validate_index_state(payload: Any, *, subject_id: str, kb_name: str) -> dict
     task_id = payload.get("task_id")
     if task_id is not None and not isinstance(task_id, str):
         raise corrupt("索引状态 task_id 非法")
+    text_digest = payload.get("text_set_digest")
+    if text_digest is not None and (
+        not isinstance(text_digest, str) or not _HASH_RE.match(text_digest)
+    ):
+        raise corrupt("索引状态正文摘要非法")
+    text_revisions = payload.get("text_revisions")
+    if text_revisions is not None:
+        if not isinstance(text_revisions, dict) or len(text_revisions) > 10_000:
+            raise corrupt("索引状态正文版本映射非法")
+        for material_id, revision in text_revisions.items():
+            if (
+                not isinstance(material_id, str)
+                or not material_id
+                or not isinstance(revision, str)
+                or not revision
+            ):
+                raise corrupt("索引状态正文版本映射非法")
     state = dict(payload)
     state["last_ready"] = _validate_ready_record(payload.get("last_ready"), corrupt=corrupt)
     return state

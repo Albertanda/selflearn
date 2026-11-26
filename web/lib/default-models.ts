@@ -15,6 +15,7 @@ export const DEFAULT_MODEL_SERVICES = [
   "vision",
   "imagegen",
   "videogen",
+  "rerank",
 ] as const;
 
 export type DefaultModelService = (typeof DEFAULT_MODEL_SERVICES)[number];

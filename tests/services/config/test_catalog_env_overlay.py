@@ -231,7 +231,7 @@ def _write_single_embedding_profile_catalog(
         ("openai", "https://api.openai.com/v1", "https://api.openai.com/v1/embeddings"),
     ],
 )
-def test_embedding_legacy_base_is_migrated_to_visible_endpoint(
+def test_embedding_legacy_base_is_projected_to_visible_endpoint_without_write(
     isolated_stores: tuple[Path, Path],
     binding: str,
     base_url: str,
@@ -244,8 +244,10 @@ def test_embedding_legacy_base_is_migrated_to_visible_endpoint(
 
     profile = loaded["services"]["embedding"]["profiles"][0]
     assert profile["base_url"] == expected
+    # The runtime projection is normalized, but a plain read must not rewrite
+    # the user's legacy catalog file.
     saved = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert saved["services"]["embedding"]["profiles"][0]["base_url"] == expected
+    assert saved["services"]["embedding"]["profiles"][0]["base_url"] == base_url
 
 
 def test_embedding_custom_endpoint_is_not_migrated(

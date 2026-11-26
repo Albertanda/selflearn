@@ -123,6 +123,9 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
           response_language?: unknown;
         };
         if (payload.language !== "zh" && payload.language !== "en") return;
+        // A user choice made while this request was pending wins over its
+        // stale server snapshot, just as a choice made before bootstrap does.
+        if (controller.signal.aborted || hasStoredLanguage()) return;
         writeStoredLanguage(payload.language);
         // A backend that predates the split sends no response_language;
         // resolveResponseLanguage inherits the interface locale, matching what

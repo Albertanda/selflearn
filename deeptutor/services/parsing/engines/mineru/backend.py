@@ -37,7 +37,7 @@ def parse_pdf_to_workdir(
     config: MinerUConfig | None = None,
     on_output: Callable[[str], None] | None = None,
 ) -> Path:
-    """Parse ``pdf_path`` and return the directory holding MinerU artifacts.
+    """Parse a PDF (or cloud PPTX) and return the MinerU artifact directory.
 
     The returned directory contains the parsed markdown +
     ``*_content_list.json`` (+ ``images/``) in whichever layout the active
@@ -49,6 +49,12 @@ def parse_pdf_to_workdir(
     cfg = config or resolve_mineru_config()
     pdf_path = Path(pdf_path)
     output_base = Path(output_base)
+    suffix = pdf_path.suffix.lower()
+    if suffix not in ({".pdf", ".pptx"} if cfg.is_cloud else {".pdf"}):
+        raise MinerUError(
+            f"MinerU {'cloud' if cfg.is_cloud else 'local'} mode does not support "
+            f"{suffix or 'this file type'}."
+        )
     output_base.mkdir(parents=True, exist_ok=True)
 
     if cfg.is_cloud:
@@ -155,15 +161,15 @@ def _parse_local(
         )
     working_dir = output_base / pdf_path.stem
     if not working_dir.is_dir():
-        # Defensive: the CLI names its output dir after the PDF stem, but fall
-        # back to the newest sub-directory if that assumption ever breaks.
-        subdirs = sorted(
-            (d for d in output_base.iterdir() if d.is_dir()),
-            key=lambda d: d.stat().st_mtime,
-            reverse=True,
-        )
-        if not subdirs:
-            raise MinerUError("MinerU produced no output directory.")
+        # Defensive: the CLI names its output dir after the source stem. If
+        # that assumption breaks, only a single unambiguous output is accepted;
+        # directory mtime is never used to choose a result.
+        subdirs = sorted(d for d in output_base.iterdir() if d.is_dir())
+        if len(subdirs) != 1:
+            raise MinerUError(
+                "MinerU produced no unambiguous output directory "
+                f"(expected {pdf_path.stem!r})."
+            )
         working_dir = subdirs[0]
     return working_dir
 

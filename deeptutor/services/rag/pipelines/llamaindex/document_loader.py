@@ -230,17 +230,48 @@ class LlamaIndexDocumentLoader:
     def __init__(self, logger=None) -> None:
         self.logger = logger or logging.getLogger(__name__)
 
-    async def load(self, file_paths: Iterable[str]) -> LoadedDocuments:
+    async def load(
+        self,
+        file_paths: Iterable[str],
+        *,
+        effective_texts: dict[str, dict[str, Any]] | None = None,
+    ) -> LoadedDocuments:
         documents: list[Any] = []
         coverage = _ImageCoverage()
         image_sources: list[_ImageSource] = []
         #: Per-source-document byte/count budget: reused across every image of
         #: one document so a single load cannot admit more than the C09 caps.
         budgets: dict[str, ImageBudget] = {}
-        classification = FileTypeRouter.classify_files(list(file_paths))
+        overrides = effective_texts or {}
+        remaining = []
+        for path_str in file_paths:
+            path = Path(path_str)
+            entry = overrides.get(path.name, {})
+            if entry.get("skip_parse") and not entry.get("excluded") and entry.get("source_units"):
+                for unit in entry["source_units"]:
+                    metadata = self._effective_metadata(path, entry)
+                    metadata.update({k: unit[k] for k in ("block_id", "page", "slide", "semantic_pending")
+                                     if unit.get(k) is not None})
+                    self._append_if_nonempty(documents, path, unit["text"], metadata=metadata)
+                coverage.text_sources += 1
+                coverage.note_parser_without_assets()
+            else:
+                remaining.append(path_str)
+        classification = FileTypeRouter.classify_files(remaining)
 
         for file_path_str in classification.parser_files:
             file_path = Path(file_path_str)
+            override = overrides.get(file_path.name)
+            if override and override.get("skip_parse"):
+                metadata = self._effective_metadata(file_path, override)
+                if self._append_if_nonempty(
+                    documents, file_path, str(override.get("text") or ""), metadata=metadata
+                ):
+                    coverage.text_sources += 1
+                # An edited text is authoritative; the original pixels/OCR are
+                # not parsed again and image coverage is explicitly unverified.
+                coverage.note_parser_without_assets()
+                continue
             self.logger.info(f"Parsing document: {file_path.name}")
             # MinerU cloud parsing blocks end to end (upload + 300s polling +
             # archive download) on a synchronous httpx.Client — running it on
@@ -249,7 +280,14 @@ class LlamaIndexDocumentLoader:
             text, extracted_images = await asyncio.to_thread(
                 self._parse_document, file_path, coverage
             )
-            if self._append_if_nonempty(documents, file_path, text):
+            if override:
+                text = str(override.get("text") or text)
+            if self._append_if_nonempty(
+                documents,
+                file_path,
+                text,
+                metadata=self._effective_metadata(file_path, override) if override else None,
+            ):
                 coverage.text_sources += 1
             if extracted_images:
                 image_sources.extend(extracted_images)
@@ -261,13 +299,31 @@ class LlamaIndexDocumentLoader:
 
         for file_path_str in classification.text_files:
             file_path = Path(file_path_str)
-            self.logger.info(f"Parsing text: {file_path.name}")
-            text = await FileTypeRouter.read_text_file(str(file_path))
-            if self._append_if_nonempty(documents, file_path, text):
+            override = overrides.get(file_path.name)
+            if override and override.get("skip_parse"):
+                text = str(override.get("text") or "")
+            else:
+                self.logger.info(f"Parsing text: {file_path.name}")
+                text = await FileTypeRouter.read_text_file(str(file_path))
+                if override:
+                    text = str(override.get("text") or text)
+            if self._append_if_nonempty(
+                documents,
+                file_path,
+                text,
+                metadata=self._effective_metadata(file_path, override) if override else None,
+            ):
                 coverage.text_sources += 1
 
         for file_path_str in classification.image_files:
             path = Path(file_path_str)
+            override = overrides.get(path.name)
+            if override and override.get("skip_parse"):
+                if self._append_if_nonempty(documents, path, str(override.get("text") or ""),
+                                             metadata=self._effective_metadata(path, override)):
+                    coverage.text_sources += 1
+                coverage.note_parser_without_assets()
+                continue
             source = self._standalone_source(path, coverage)
             if source is not None:
                 image_sources.append(source)
@@ -318,6 +374,11 @@ class LlamaIndexDocumentLoader:
             return "", []
 
         text = parsed.markdown.strip() or self._text_from_blocks(parsed.blocks)
+        if file_path.suffix.lower() == ".pdf":
+            from deeptutor.subjects.source_ocr import pdf_text_with_page_ocr
+            override_text = pdf_text_with_page_ocr(file_path, parsed)
+            if override_text is not None:
+                text = override_text
         images = self._collect_asset_images(
             parsed.asset_dir, origin=file_path, coverage=coverage, blocks=parsed.blocks
         )
@@ -583,6 +644,38 @@ class LlamaIndexDocumentLoader:
             if not self._accept_image(source, budgets):
                 self._skip_over_budget(source, coverage)
                 continue
+            # A standalone assignment image has a faithful, versioned OCR
+            # transcript when preparation has already run (or runs now). Use
+            # that public source instead of the short 180-word description;
+            # embedded figures keep the C09 description path unchanged.
+            if source.origin == source.path:
+                try:
+                    from deeptutor.subjects import source_ocr
+
+                    artifact = source_ocr.load_ocr_artifact_for_path(source.path)
+                    if artifact is None and source.path.suffix.lower() in (".jpg", ".jpeg"):
+                        artifact = await source_ocr.ensure_ocr_artifact(source.path, source_file=source.source_file)
+                except Exception as exc:
+                    self.logger.warning(
+                        "Derived OCR unavailable for %s (%s); using the bounded description",
+                        source.asset_ref,
+                        type(exc).__name__,
+                    )
+                    artifact = None
+                if artifact is not None and str(artifact.get("retrieval_text") or "").strip():
+                    coverage.indexed(source.origin, source.asset_ref)
+                    documents.append(
+                        Document(
+                            text=str(artifact["retrieval_text"]),
+                            metadata=_ocr_metadata(source, artifact),
+                        )
+                    )
+                    self.logger.info(
+                        "Indexed derived OCR source for %s (%s)",
+                        source.asset_ref,
+                        artifact.get("status"),
+                    )
+                    continue
             try:
                 description = await describe_image_for_index(
                     source.path,
@@ -725,22 +818,60 @@ class LlamaIndexDocumentLoader:
             self.logger.info(f"Loaded image: {source.path.name} ({len(embedding)}D vector)")
         return nodes
 
-    def _append_if_nonempty(self, documents: list[Any], file_path: Path, text: str) -> bool:
+    @staticmethod
+    def _effective_metadata(file_path: Path, entry: dict[str, Any]) -> dict[str, Any]:
+        """Citation facts for one frozen effective-text source."""
+        metadata: dict[str, Any] = {
+            "file_name": file_path.name,
+            "file_path": str(file_path),
+            "text_revision": str(entry.get("text_revision") or ""),
+            "effective_text_signature": str(entry.get("effective_text_signature") or ""),
+            "text_origin": str(entry.get("origin") or ""),
+            "material_id": str(entry.get("material_id") or ""),
+            "material_revision": str(entry.get("material_revision") or ""),
+        }
+        return {key: value for key, value in metadata.items() if value != ""}
+
+    def _append_if_nonempty(
+        self,
+        documents: list[Any],
+        file_path: Path,
+        text: str,
+        *,
+        metadata: dict[str, Any] | None = None,
+    ) -> bool:
         """Append a text ``Document``; returns whether body text was indexed."""
         if text.strip():
-            documents.append(
-                Document(
-                    text=text,
-                    metadata={
-                        "file_name": file_path.name,
-                        "file_path": str(file_path),
-                    },
-                )
-            )
+            payload = {
+                "file_name": file_path.name,
+                "file_path": str(file_path),
+            }
+            if metadata:
+                payload.update(metadata)
+            # Keep provenance on every node for citation and version checks. Sending
+            # revision identifiers to the embedder invalidates every unedited chunk.
+            provenance = [key for key in ("file_path", "text_revision", "effective_text_signature",
+                                           "material_revision", "text_origin", "material_id")
+                          if metadata and key in payload]
+            documents.append(Document(text=text, metadata=payload,
+                                      excluded_embed_metadata_keys=provenance,
+                                      excluded_llm_metadata_keys=provenance))
             self.logger.info(f"Loaded: {file_path.name} ({len(text)} chars)")
             return True
         self.logger.warning(f"Skipped empty document: {file_path.name}")
         return False
+
+
+def _ocr_metadata(source: _ImageSource, artifact: Any) -> dict[str, Any]:
+    """Citation metadata for a derived OCR document (no path, no pixels)."""
+    return {
+        "file_name": source.source_file,
+        "file_path": str(source.origin),
+        "content_kind": "derived_ocr",
+        "asset_ref": source.asset_ref,
+        "derived": True,
+        "ocr_status": str(artifact.get("status") or "needs_review"),
+    }
 
 
 def _description_metadata(source: _ImageSource, description: Any) -> dict[str, Any]:

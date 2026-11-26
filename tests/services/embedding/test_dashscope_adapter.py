@@ -1,142 +1,112 @@
-"""Tests for the DashScope (Aliyun) MultiModalEmbedding adapter."""
+"""Native Aliyun DashScope embedding adapter: exact URL, body and dimensions."""
 
 from __future__ import annotations
 
-import sys
-import types
 from typing import Any
 
+import httpx
 import pytest
 
-from deeptutor.services.embedding.adapters.base import EmbeddingRequest
+from deeptutor.services.embedding.adapters.base import (
+    EmbeddingProviderError,
+    EmbeddingRequest,
+)
 from deeptutor.services.embedding.adapters.dashscope_native import (
     DashScopeMultiModalEmbeddingAdapter,
 )
 
 
-class _FakeResponse:
-    def __init__(
-        self,
-        *,
-        status_code: int = 200,
-        output: dict | None = None,
-        usage: dict | None = None,
-        code: str = "",
-        message: str = "",
-        request_id: str = "req-1",
-    ) -> None:
-        self.status_code = status_code
-        self.output = output if output is not None else {"embeddings": []}
-        self.usage = usage or {}
-        self.code = code
-        self.message = message
-        self.request_id = request_id
-
-
-def _install_fake_sdk(monkeypatch: pytest.MonkeyPatch, response: _FakeResponse) -> dict[str, Any]:
-    """Stub both DashScope embedding surfaces and record which one is called."""
+def _capture(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    status: int = 200,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     captured: dict[str, Any] = {}
 
-    def _surface(name: str):
-        def fake_call(*, api_key: str, model: str, input: Any, **kwargs: Any) -> _FakeResponse:  # noqa: A002
-            captured.update(
-                surface=name,
-                api_key=api_key,
-                model=model,
-                input=input,
-                kwargs=kwargs,
-            )
-            return response
+    async def fake_post(self: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        captured["url"] = url
+        captured["json"] = kwargs.get("json")
+        captured["headers"] = kwargs.get("headers")
+        request = httpx.Request("POST", url)
+        body = payload if payload is not None else {
+            "output": {
+                "embeddings": [
+                    {"text_index": 0, "embedding": [0.1, 0.2, 0.3]},
+                    {"text_index": 1, "embedding": [0.4, 0.5, 0.6]},
+                ]
+            },
+            "usage": {"input_tokens": 4},
+        }
+        return httpx.Response(status_code=status, json=body, request=request)
 
-        return fake_call
-
-    fake_module = types.SimpleNamespace(
-        MultiModalEmbedding=types.SimpleNamespace(call=_surface("multimodal")),
-        TextEmbedding=types.SimpleNamespace(call=_surface("text")),
-    )
-    monkeypatch.setitem(sys.modules, "dashscope", fake_module)
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     return captured
 
 
 @pytest.mark.asyncio
-async def test_text_only_translates_texts_to_contents(monkeypatch: pytest.MonkeyPatch) -> None:
-    response = _FakeResponse(
-        output={"embeddings": [{"index": 0, "embedding": [0.1, 0.2, 0.3], "type": "vl"}]},
+async def test_text_native_posts_exact_text_url_and_native_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoint = (
+        "https://proxy.example.com/region/cn-beijing/workspace/ws-1/"
+        "api/v1/services/embeddings/text-embedding/text-embedding?tenant=demo"
     )
-    captured = _install_fake_sdk(monkeypatch, response)
-
+    captured = _capture(monkeypatch)
     adapter = DashScopeMultiModalEmbeddingAdapter(
         {
             "api_key": "sk-dashscope",
-            "base_url": "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding",
-            "model": "qwen3-vl-embedding",
-            "dimensions": 1024,
-            "request_timeout": 5,
-        }
-    )
-    resp = await adapter.embed(
-        EmbeddingRequest(texts=["hello", "world"], model="qwen3-vl-embedding")
-    )
-
-    # SDK takes a flat list — it wraps as {"contents": ...} internally.
-    assert captured["surface"] == "multimodal"
-    assert captured["input"] == [{"text": "hello"}, {"text": "world"}]
-    assert captured["model"] == "qwen3-vl-embedding"
-    assert captured["api_key"] == "sk-dashscope"
-    assert captured["kwargs"].get("dimension") == 1024
-    assert "enable_fusion" not in captured["kwargs"]
-    assert resp.embeddings == [[0.1, 0.2, 0.3]]
-
-
-@pytest.mark.asyncio
-async def test_text_model_uses_text_embedding_surface(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Regression for issue #660: a text model (text-embedding-v4) must go to the
-    # TextEmbedding surface with a flat string list, NOT the multimodal endpoint
-    # (which returns HTTP 400 "url error").
-    response = _FakeResponse(
-        output={"embeddings": [{"text_index": 0, "embedding": [0.1, 0.2]}]},
-    )
-    captured = _install_fake_sdk(monkeypatch, response)
-
-    adapter = DashScopeMultiModalEmbeddingAdapter(
-        {
-            "api_key": "sk-dashscope",
-            "base_url": "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding",
+            "base_url": endpoint,
             "model": "text-embedding-v4",
-            "dimensions": 1024,
+            "dimensions": 3,
+            "send_dimensions": True,
             "request_timeout": 5,
         }
     )
-    resp = await adapter.embed(
+
+    result = await adapter.embed(
         EmbeddingRequest(texts=["hello", "world"], model="text-embedding-v4")
     )
 
-    assert captured["surface"] == "text"
-    assert captured["input"] == ["hello", "world"]  # flat strings, not {"text": ...}
-    assert captured["model"] == "text-embedding-v4"
-    assert captured["kwargs"].get("dimension") == 1024
-    assert "enable_fusion" not in captured["kwargs"]
-    assert resp.embeddings == [[0.1, 0.2]]
+    assert captured["url"] == endpoint
+    assert captured["json"] == {
+        "model": "text-embedding-v4",
+        "input": {"texts": ["hello", "world"]},
+        "parameters": {"dimension": 3},
+    }
+    assert captured["headers"]["Authorization"] == "Bearer sk-dashscope"
+    assert result.embeddings == [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
+    assert result.dimensions == 3
 
 
 @pytest.mark.asyncio
-async def test_multimodal_contents_passed_through(monkeypatch: pytest.MonkeyPatch) -> None:
-    response = _FakeResponse(
-        output={"embeddings": [{"index": 0, "embedding": [0.4, 0.5], "type": "fusion"}]},
+async def test_multimodal_native_posts_contents_and_fusion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoint = (
+        "https://dashscope.aliyuncs.com/api/v1/services/embeddings/"
+        "multimodal-embedding/multimodal-embedding"
     )
-    captured = _install_fake_sdk(monkeypatch, response)
-
+    captured = _capture(
+        monkeypatch,
+        payload={
+            "output": {"embeddings": [{"index": 0, "embedding": [0.4, 0.5]}]},
+            "usage": {},
+        },
+    )
     adapter = DashScopeMultiModalEmbeddingAdapter(
         {
             "api_key": "sk-dashscope",
-            "base_url": "https://dashscope.aliyuncs.com/...",
+            "base_url": endpoint,
             "model": "qwen3-vl-embedding",
             "dimensions": 0,
+            "send_dimensions": True,
             "request_timeout": 5,
         }
     )
     contents = [{"text": "a slide"}, {"image": "https://example.com/img.png"}]
-    resp = await adapter.embed(
+
+    result = await adapter.embed(
         EmbeddingRequest(
             texts=[],
             model="qwen3-vl-embedding",
@@ -144,33 +114,81 @@ async def test_multimodal_contents_passed_through(monkeypatch: pytest.MonkeyPatc
             enable_fusion=True,
         )
     )
-    # SDK takes a flat list — it wraps as {"contents": ...} internally.
-    assert captured["input"] == contents
-    assert captured["kwargs"].get("enable_fusion") is True
-    assert resp.embeddings == [[0.4, 0.5]]
+
+    assert captured["url"] == endpoint
+    assert captured["json"] == {
+        "model": "qwen3-vl-embedding",
+        "input": {"contents": contents},
+        "parameters": {"enable_fusion": True},
+    }
+    assert result.embeddings == [[0.4, 0.5]]
 
 
 @pytest.mark.asyncio
-async def test_failure_raises_runtime_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    response = _FakeResponse(
-        status_code=400,
-        output={"embeddings": []},
-        code="InvalidParameter",
-        message="dimension out of range",
-    )
-    _install_fake_sdk(monkeypatch, response)
-
+async def test_dimension_is_omitted_when_send_dimensions_is_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = _capture(monkeypatch, payload={"output": {"embeddings": [{"text_index": 0, "embedding": [0.1, 0.2, 0.3]}]}})
     adapter = DashScopeMultiModalEmbeddingAdapter(
         {
             "api_key": "sk",
-            "base_url": "https://dashscope.aliyuncs.com/...",
-            "model": "qwen3-vl-embedding",
+            "base_url": (
+                "https://dashscope.aliyuncs.com/api/v1/services/embeddings/"
+                "text-embedding/text-embedding"
+            ),
+            "model": "text-embedding-v4",
+            "dimensions": 1024,
+            "send_dimensions": False,
             "request_timeout": 5,
         }
     )
-    with pytest.raises(RuntimeError) as ei:
-        await adapter.embed(EmbeddingRequest(texts=["x"], model="qwen3-vl-embedding"))
-    assert "InvalidParameter" in str(ei.value)
+    await adapter.embed(EmbeddingRequest(texts=["x"], model="text-embedding-v4"))
+    assert "parameters" not in captured["json"]
+
+
+@pytest.mark.asyncio
+async def test_model_and_native_surface_mismatch_is_rejected_before_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = _capture(monkeypatch)
+    adapter = DashScopeMultiModalEmbeddingAdapter(
+        {
+            "api_key": "sk",
+            "base_url": (
+                "https://dashscope.aliyuncs.com/api/v1/services/embeddings/"
+                "multimodal-embedding/multimodal-embedding"
+            ),
+            "model": "text-embedding-v4",
+            "dimensions": 1024,
+            "request_timeout": 5,
+        }
+    )
+    with pytest.raises(ValueError, match="text embedding surface"):
+        await adapter.embed(EmbeddingRequest(texts=["x"], model="text-embedding-v4"))
+    assert captured == {}
+
+
+@pytest.mark.asyncio
+async def test_native_http_error_keeps_safe_structured_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _capture(monkeypatch, status=429, payload={"code": "Throttling", "message": "slow down"})
+    adapter = DashScopeMultiModalEmbeddingAdapter(
+        {
+            "api_key": "sk",
+            "base_url": (
+                "https://dashscope.aliyuncs.com/api/v1/services/embeddings/"
+                "text-embedding/text-embedding"
+            ),
+            "model": "text-embedding-v4",
+            "dimensions": 0,
+            "request_timeout": 5,
+        }
+    )
+    with pytest.raises(EmbeddingProviderError) as exc_info:
+        await adapter.embed(EmbeddingRequest(texts=["x"], model="text-embedding-v4"))
+    assert exc_info.value.status == 429
+    assert exc_info.value.provider == "aliyun_native"
 
 
 def test_get_model_info_reports_multimodal_capability() -> None:
@@ -198,8 +216,6 @@ def test_get_model_info_reports_multimodal_capability() -> None:
     ],
 )
 def test_dashscope_endpoint_routing(model: str, multimodal: bool, endpoint_tail: str) -> None:
-    # Issue #660: the single source of truth that decides text vs multimodal
-    # DashScope endpoint per model.
     from deeptutor.services.config.embedding_endpoint import (
         dashscope_embedding_endpoint,
         is_dashscope_multimodal_embedding_model,

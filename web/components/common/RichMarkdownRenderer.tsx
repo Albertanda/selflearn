@@ -11,6 +11,7 @@ import {
   convertSequenceFenceToMermaid,
   processMarkdownContent,
 } from "@/lib/latex";
+import { remarkSubjectTypography } from "@/lib/subject-typography";
 import { findCitationAnchor } from "@/lib/markdown-anchors";
 import {
   citationAnchorIdFor,
@@ -159,7 +160,9 @@ export default function RichMarkdownRenderer({
   enableCode = false,
   enableMermaid = false,
   allowHtml = false,
+  subjectTypography = false,
   trackSourceLines = false,
+  disableImages = false,
 }: MarkdownRendererProps) {
   // When `trackSourceLines` is on the consumer wants `data-source-line`
   // attributes that map back to the *original* markdown lines (e.g. for
@@ -649,7 +652,7 @@ export default function RichMarkdownRenderer({
       );
     },
     img: ({ node, src, alt, ...props }: any) => (
-      <img
+      disableImages ? <span data-blocked-image>{alt || ""}</span> : <img
         src={src}
         alt={alt || ""}
         loading="lazy"
@@ -730,9 +733,10 @@ export default function RichMarkdownRenderer({
   const remarkPlugins = useMemo(() => {
     const p: Array<any> = [remarkGfm];
     if (plugins.remarkMath) p.push(plugins.remarkMath as never);
+    if (subjectTypography) p.push(remarkSubjectTypography);
     if (fileLinkPlugin) p.push(fileLinkPlugin as never);
     return p;
-  }, [plugins.remarkMath, fileLinkPlugin]);
+  }, [plugins.remarkMath, fileLinkPlugin, subjectTypography]);
 
   const rehypePlugins = useMemo(() => {
     const p: Array<any> = [];

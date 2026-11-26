@@ -80,7 +80,8 @@ def _isolated_upload_registry():
 @pytest.fixture
 def queued(monkeypatch) -> _QueueRecorder:
     recorder = _QueueRecorder()
-    monkeypatch.setattr(uploads, "run_reserved_index_task", recorder)
+    from tests.subject_workbench.sd06_helpers import capture_preparations
+    capture_preparations(monkeypatch, recorder)
     return recorder
 
 
@@ -184,8 +185,8 @@ def test_same_name_reupload_updates_both_copies_and_the_manifest(
 
     # 第二次是重建而不是新建，并且确实排了队
     assert [call["runner"] for call in queued.calls] == [
-        "run_initialization_task",
-        "run_reindex_task",
+        "run_index_job",
+        "run_index_job",
     ]
     assert queued.calls[-1]["task_id"] == second["task_id"]
 
@@ -667,7 +668,10 @@ def test_queue_registration_failure_restores_sources_and_reservation(
     assert (_materials(subject) / "one.txt").read_bytes() == b"old", "没有任务却发布了新资料"
     assert (_raw(subject) / "one.txt").read_bytes() == b"old"
     assert uploads.busy_state(_kb_dir(subject))["busy"] is False
-    assert helpers.tree_digest(subject.root) == before
+    after = helpers.tree_digest(subject.root)
+    assert {k:v for k,v in after.items() if not k.startswith('workbench_jobs/')} == {k:v for k,v in before.items() if not k.startswith('workbench_jobs/')}
+    from deeptutor.subjects import workbench_jobs
+    assert all(j['status'] not in ('queued','running') for j in workbench_jobs.list_job_records(subject.subject_id))
 
 
 def test_a_failed_upload_does_not_leave_a_running_task(p1_subjects, p1_route_client, queued, monkeypatch):

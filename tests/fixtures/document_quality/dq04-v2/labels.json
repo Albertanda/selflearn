@@ -1,0 +1,101 @@
+{
+  "dev_normal": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_short_legal": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_math_subscript": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_condition": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_chem_unit": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_table": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "dev_code": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_normal": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_short_legal": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_math_condition": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_fragment": {
+    "content_complete": false,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_wrong_symbol": {
+    "content_complete": false,
+    "critical_symbol_error": true,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false
+  },
+  "holdout_scanned": {
+    "content_complete": false,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": true
+  },
+  "holdout_source_error": {
+    "content_complete": true,
+    "critical_symbol_error": false,
+    "wrong_auto_adopt": false,
+    "false_block": false,
+    "unknown": false,
+    "source_suspected_error": true
+  }
+}

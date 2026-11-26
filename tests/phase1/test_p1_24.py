@@ -201,7 +201,9 @@ def test_the_tool_enums_match_the_mounted_identities(monkeypatch, libraries):
     kb_files_schema = _schema_for(pipeline, context, "kb_files")
     expected = [libraries.ref_a, f"admin:kb:{GLOBAL_KB}"]
 
-    assert rag_schema["parameters"]["properties"]["kb_name"]["enum"] == expected
+    # Subject turns may also ask the shared whole-subject query through the
+    # explicitly documented sentinel; the attached identities remain strict.
+    assert rag_schema["parameters"]["properties"]["kb_name"]["enum"] == ["__subject__", *expected]
     assert kb_files_schema["parameters"]["properties"]["kb_name"]["enum"] == expected
     assert rag_schema["parameters"]["additionalProperties"] is False
     assert kb_files_schema["parameters"]["additionalProperties"] is False
@@ -353,7 +355,7 @@ def test_a_pageindex_turn_reaches_the_existing_outline_without_inventing_mcp(
     assert pipeline._coexisting_rag_kbs(context) == [ref]
     assert _schema_for(pipeline, context, "rag")["parameters"]["properties"]["kb_name"][
         "enum"
-    ] == [ref]
+    ] == ["__subject__", ref]
     assert ref in pipeline._pageindex_docs
 
     note = pipeline._pageindex_system_note()

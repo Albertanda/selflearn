@@ -8,6 +8,7 @@ OpenRouter, Azure OpenAI and local vLLM/LM Studio; add bespoke providers
 
 from __future__ import annotations
 
+from deeptutor.services.voice.adapters.deepseek import DeepSeekSTTAdapter, DeepSeekTTSAdapter
 from deeptutor.services.voice.adapters.openai_compat import (
     OpenAICompatSTTAdapter,
     OpenAICompatTTSAdapter,
@@ -17,11 +18,13 @@ from deeptutor.services.voice.adapters.qwen_asr import QwenASRAdapter
 from deeptutor.services.voice.base import BaseSTTAdapter, BaseTTSAdapter, VoiceProviderError
 
 TTS_ADAPTERS: dict[str, BaseTTSAdapter] = {
+    "deepseek": DeepSeekTTSAdapter(),
     "openai_compat": OpenAICompatTTSAdapter(),
     "openrouter_tts": OpenRouterTTSAdapter(),
 }
 
 STT_ADAPTERS: dict[str, BaseSTTAdapter] = {
+    "deepseek": DeepSeekSTTAdapter(),
     "openai_compat": OpenAICompatSTTAdapter(),
     "qwen_asr": QwenASRAdapter(),
 }

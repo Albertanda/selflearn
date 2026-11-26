@@ -18,6 +18,7 @@ class EmbeddingConfig:
     binding: str = "openai"
     provider_name: str = "openai"
     provider_mode: str = "standard"
+    protocol: str = "native"
     api_version: str | None = None
     extra_headers: dict[str, str] | None = None
     dim: int = 0
@@ -52,6 +53,7 @@ def get_embedding_config() -> EmbeddingConfig:
         binding=resolved.binding,
         provider_name=resolved.provider_name,
         provider_mode=resolved.provider_mode,
+        protocol=getattr(resolved, "protocol", "native"),
         api_version=resolved.api_version,
         extra_headers=resolved.extra_headers,
         dim=resolved.dimension,

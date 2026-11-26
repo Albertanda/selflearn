@@ -38,6 +38,7 @@ from deeptutor.services.voice.config import (
     AUTH_API_KEY_HEADER,
     AUTH_BEARER,
     AUTH_TOKEN,
+    STT_DEEPSEEK,
     STT_MULTIPART,
     STT_QWEN_CHAT,
     STTConfig,
@@ -96,6 +97,7 @@ def capabilities(config: STTConfig) -> ProviderCapabilities:
     if (config.adapter, config.request_style) not in (
         ("openai_compat", STT_MULTIPART),
         ("qwen_asr", STT_QWEN_CHAT),
+        ("deepseek", STT_DEEPSEEK),
     ):
         raise asr_error(AsrErrorCode.ASR_PROTOCOL_UNSUPPORTED)
     max_bytes, max_seconds = media_chunk_cap(config)
@@ -105,6 +107,9 @@ def capabilities(config: STTConfig) -> ProviderCapabilities:
 
 
 def transcriptions_url(config: STTConfig) -> str:
+    if config.request_style == STT_DEEPSEEK:
+        from deeptutor.services.voice.adapters.deepseek import tool_url
+        return tool_url(config.base_url, "asr")
     base = str(config.base_url or "").strip().rstrip("/")
     if not base:
         raise subject_error(ErrorCode.PROVIDER_UNAVAILABLE)
@@ -298,8 +303,13 @@ class OpenAICompatibleProvider:
                 status = int(response.status_code)
                 trace = _trace_id(response)
                 if status == 200:
-                    if is_qwen:
-                        from deeptutor.services.voice.adapters.qwen_asr import parse_response
+                    if is_qwen or self.config.request_style == STT_DEEPSEEK:
+                        if is_qwen:
+                            from deeptutor.services.voice.adapters.qwen_asr import parse_response
+                        else:
+                            from deeptutor.services.voice.adapters.deepseek import (
+                                parse_transcript as parse_response,
+                            )
                         from deeptutor.services.voice.base import VoiceProviderError
 
                         try:
@@ -360,7 +370,7 @@ class OpenAICompatibleProvider:
     async def _post_multipart(self, client, url, headers, path, language):
         with path.open("rb") as handle:
             files = {"file": (path.name, handle, transcribe_mod.mime_for(path))}
-            data = {"model": self.config.model, "language": language, "response_format": "text"}
+            data = {} if self.config.request_style == STT_DEEPSEEK else {"model": self.config.model, "language": language, "response_format": "text"}
             return await client.post(url, headers=headers, files=files, data=data)
 
 

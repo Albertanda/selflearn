@@ -377,6 +377,11 @@ def get_capability(
     # 1. Check model-specific overrides first
     if model:
         model_lower = model.lower()
+        # These aliases serve the multimodal Flash model on the official
+        # endpoint. Other gateways can still serve older text-only weights.
+        if (binding_lower == "deepseek" and capability == "supports_vision"
+                and model_lower in {"deepseek-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-flash"}):
+            return True
         # Sort by pattern length descending to match most specific first
         for pattern, overrides in sorted(MODEL_OVERRIDES.items(), key=lambda x: -len(x[0])):
             if model_lower.startswith(pattern):

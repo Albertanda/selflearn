@@ -16,6 +16,23 @@ class _Signature:
         return self._hash
 
 
+def test_matching_embedding_does_not_clear_pending_source_changes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from deeptutor.knowledge import manager as module
+    from deeptutor.services.rag import index_versioning
+
+    _patch_active_embedding(monkeypatch)
+    monkeypatch.setattr(index_versioning, "find_matching_version", lambda *_: object())
+    monkeypatch.setattr(module, "inspect_provider_version", lambda *_: SimpleNamespace(ready=True))
+    monkeypatch.setattr(module, "inspect_kb_versions", lambda *_: [])
+    entry = {"rag_provider": "llamaindex", "needs_reindex": True,
+             "sources_pending_index": True, "embedding_mismatch": True}
+    module._reconcile_embedding_flags({"kb": entry}, tmp_path)
+    assert entry["needs_reindex"] is True
+    assert entry["sources_pending_index"] is True
+    assert not entry.get("embedding_mismatch")
+
+
 def _patch_active_embedding(
     monkeypatch: pytest.MonkeyPatch, sig_hash: str = "active-signature"
 ) -> None:

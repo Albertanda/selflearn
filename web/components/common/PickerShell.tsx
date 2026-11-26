@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { lockBodyScroll } from "@/lib/body-scroll-lock";
 import { peekPickerOrigin } from "@/lib/picker-origin";
 
 // Ref-count of currently-open PickerShells. While any are open we mark the
@@ -126,15 +127,11 @@ export default function PickerShell({
       (document.activeElement as HTMLElement | null) ?? null;
   }, [open]);
 
-  // Body scroll lock. Preserve the user's prior overflow so we don't trample
-  // a parent that already had a lock in place.
+  // Body scroll lock. Ref-counted so a confirmation opened above a business
+  // surface releases in either order without leaving the page frozen.
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return lockBodyScroll();
   }, [open]);
 
   // Move initial focus into the dialog on open. We defer to the next frame
@@ -164,6 +161,22 @@ export default function PickerShell({
     }
     previouslyFocusedRef.current = null;
   }, [open]);
+
+  // Subject business surfaces unmount immediately after an explicit discard
+  // instead of toggling `open` in place. Restore the trigger from the unmount
+  // path too, otherwise focus would fall back to <body> behind the page.
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  useEffect(() => () => {
+    if (!openRef.current) return;
+    const trigger = previouslyFocusedRef.current;
+    if (!trigger || !document.contains(trigger)) return;
+    window.requestAnimationFrame(() => {
+      if (document.contains(trigger)) trigger.focus();
+    });
+  }, []);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

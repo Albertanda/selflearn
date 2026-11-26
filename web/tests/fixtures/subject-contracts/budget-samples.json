@@ -1,0 +1,115 @@
+{
+  "legacy": {
+    "max_wire_calls": 2,
+    "max_input_tokens": 1000,
+    "max_output_tokens": 200,
+    "max_single_output": 100,
+    "max_concurrency": 1,
+    "deadline_at": "2026-11-04T01:00:00Z"
+  },
+  "limited": {
+    "version": 2,
+    "mode": "limited",
+    "max_wire_calls": 3,
+    "max_input_tokens": 100000,
+    "max_output_tokens": 20000,
+    "max_single_output": 4096,
+    "max_concurrency": 2,
+    "deadline_at": null
+  },
+  "unlimited": {
+    "version": 2,
+    "mode": "unlimited",
+    "max_wire_calls": null,
+    "max_input_tokens": null,
+    "max_output_tokens": null,
+    "max_single_output": 4096,
+    "max_concurrency": 2,
+    "deadline_at": null
+  },
+  "summary": {
+    "status": "active",
+    "budget": {
+      "version": 2,
+      "mode": "unlimited",
+      "max_wire_calls": null,
+      "max_input_tokens": null,
+      "max_output_tokens": null,
+      "max_single_output": 4096,
+      "max_concurrency": 2,
+      "deadline_at": null
+    },
+    "attempts": [
+      {
+        "attempt_id": "att_14e18bb35d1f40c18fa37402aced68a5",
+        "provider_profile_id": "",
+        "model_id": "fixture",
+        "status": "succeeded",
+        "reserved_input_tokens": 10,
+        "reserved_output_tokens": 5,
+        "actual_input_tokens": 8,
+        "actual_output_tokens": 5,
+        "actual_reasoning_tokens": null,
+        "actual_cached_input_tokens": null,
+        "reasoning_included_in_output": true,
+        "usage_source": "provider_reported",
+        "usage_complete": true,
+        "units": 1,
+        "cache_reused": false,
+        "diagnostic_code": null,
+        "created_at": "2026-11-26T08:47:35Z",
+        "sent_at": "2026-11-26T08:47:35Z",
+        "settled_at": "2026-11-26T08:47:35Z",
+        "released": false
+      }
+    ],
+    "attempt_count": 1,
+    "wire_calls": 1,
+    "active_concurrency": 0,
+    "reserved_input_tokens": 10,
+    "reserved_output_tokens": 5,
+    "estimated_input_tokens": 10,
+    "estimated_output_tokens": null,
+    "estimate_source": "reserved_input_bound",
+    "actual_input_tokens": 8,
+    "actual_output_tokens": 5,
+    "actual_reasoning_tokens": null,
+    "actual_usage_complete": true,
+    "known_usage_attempts": 1,
+    "unknown_usage_attempts": 0,
+    "cache_reused": 0,
+    "remaining": {
+      "wire_calls": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "concurrency": 2
+    },
+    "stop_reason": null
+  },
+  "settings": {
+    "schema_version": 1,
+    "revision": "bset_default",
+    "learning_index": {
+      "version": 2,
+      "mode": "limited",
+      "max_wire_calls": 128,
+      "max_input_tokens": 8000000,
+      "max_output_tokens": 524288,
+      "max_single_output": 4096,
+      "max_concurrency": 2,
+      "deadline_seconds": 86400
+    },
+    "retrieval_index": {
+      "version": 2,
+      "mode": "limited",
+      "max_wire_calls": 256,
+      "max_input_tokens": 16000000,
+      "max_output_tokens": 1048576,
+      "max_single_output": 16384,
+      "max_concurrency": 1,
+      "deadline_seconds": 86400
+    },
+    "updated_at": null,
+    "revision_basis": "1e1bd7cd8c1958d7db2e108f798e1e5f"
+  }
+}
