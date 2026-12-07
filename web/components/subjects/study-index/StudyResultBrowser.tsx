@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Link2, ListChecks, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import StudyExamPending from "./StudyExamPending";
 import SubjectTextRenderer from "@/components/subjects/SubjectTextRenderer";
 import {
   MaterialView,
@@ -604,6 +605,10 @@ export default function StudyResultBrowser({
                   <span className="text-[var(--muted-foreground)]">{studyLabel(questionDetail.question.extraction_status, t)}</span>
                 </div>
                 <div className="overflow-x-auto"><SubjectTextRenderer content={questionDetail.question.text} variant="compact" /></div>
+                <StudyExamPending client={client} hints={questionDetail.exam_pending?.filter(hint =>
+                  questionDetail.source_links.some(source => source.status === "current"
+                    && source.anchor.material_id === hint.material_id && source.anchor.page === hint.page)
+                )} />
                 <div className="text-[var(--muted-foreground)]">
                   {questionDetail.source_material.kind === "past_exam"
                     ? `${t("subjectWorkbench.studyPastExam")} · ${questionDetail.source_material.exam_year ?? t("subjectWorkbench.studyYearUnknown")}`

@@ -63,6 +63,7 @@ export default function CoursewareDraftReview({
   // A saved revision briefly replaces the page window. Keep the active review
   // panels attached to physical pages while the new window and details load.
   const [openDetails, setOpenDetails] = useState<number[]>([]);
+  const [openReadings, setOpenReadings] = useState<Record<string, boolean>>({});
   const lastLocation = useRef(location);
   lastLocation.current = location;
   const [showManual, setShowManual] = useState(false),
@@ -287,6 +288,14 @@ export default function CoursewareDraftReview({
         <summary>
           {summary.layout_reference ? l("已使用原软件导出的 PDF", "Using an exported PDF") : l("补充原软件导出的 PDF", "Provide an exported PDF")}
         </summary>
+        {summary.comparison_reference && <p>
+          {l("已绑定对照 PDF，可核实的对应页", "Comparison PDF bound, verified page matches")} {summary.comparison_reference.verified_pages}/{summary.comparison_reference.pages}
+          {" "}<button type="button" className="underline" disabled={disabled} onClick={async()=>{
+            setBusy(true); setError("");
+            try {await client.removeCoursewareComparison(mid,summary.revision);if(mounted.current)reload(v=>v+1);}
+            catch(e){if(mounted.current)setError(String(e));} finally{if(mounted.current)setBusy(false);}
+          }}>{l("解除对照","Remove comparison")}</button>
+        </p>}
         <input
           type="file"
           accept=".pdf,application/pdf"
@@ -298,6 +307,14 @@ export default function CoursewareDraftReview({
         <label>
           <input type="checkbox" checked={orderSure} onChange={e => setOrderSure(e.target.checked)} /> {l("我已核对页数、隐藏页和顺序，与原幻灯片一致", "I checked the page count, hidden slides and presentation order")}
         </label>
+        <button type="button" className="rounded border px-2" disabled={disabled || !reference || !orderSure}
+          onClick={async()=>{
+            if(!reference)return;
+            setBusy(true);setError("");
+            try {await client.attachCoursewareReference(mid,reference,summary.revision,true);
+              if(mounted.current){reload(v=>v+1);setReference(undefined);setOrderSure(false);setMessage(l("已保存对照 PDF。","Comparison PDF saved."));}}
+            catch(e){if(mounted.current)setError(String(e));}finally{if(mounted.current)setBusy(false);}
+          }}>{l("用此 PDF 核对已有识别","Compare existing readings with this PDF")}</button>
         <button
           disabled={disabled || !reference || !orderSure}
           onClick={async () => {
@@ -349,6 +366,8 @@ export default function CoursewareDraftReview({
         onToggleDetails={() => setOpenDetails(current => current.includes(p.page)
           ? current.filter(number => number !== p.page)
           : [...current, p.page])}
+        openReadings={openReadings}
+        setReadingOpen={(id, open) => setOpenReadings(current => Boolean(current[id]) === open ? current : {...current, [id]:open})}
         onEditing={setEdit}
       />)}
       {filtered && count === 0 && <p>{l("没有待核对页。", "No pages need review.")}</p>}

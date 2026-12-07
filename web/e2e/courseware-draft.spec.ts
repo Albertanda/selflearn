@@ -134,7 +134,7 @@ test("inspect a courseware draft and upgrade plan without implicitly authorizing
   await draft.getByRole("button",{name:"下一组",exact:true}).first().click();
   await expect(draft.locator("article")).toHaveCount(3);
   await draft.getByTestId("courseware-page-12").getByRole("button",{name:"核对详情与其他读法"}).click();
-  await draft.getByText("关键差异 · 47",{exact:true}).click();
+  await draft.getByText("原始候选的关键差异 · 47",{exact:true}).click();
   await expect(draft.getByText("quote-47",{exact:true})).toBeVisible();
   await draft.getByRole("checkbox",{name:"只看待核对页"}).check();
   await expect(draft.locator("article")).toHaveCount(6);

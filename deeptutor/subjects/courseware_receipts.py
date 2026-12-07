@@ -88,8 +88,6 @@ def decode_page(raw, *, structured):
             src,
         )
     )
-    if not structured and not protocol and "courseware-page-figures-v" not in src:
-        return PageReceipt("plain", raw)
     try:
         obj = json.loads(src, object_pairs_hook=_unique)
     except (ValueError, RecursionError, KeyError) as exc:
@@ -111,13 +109,18 @@ def decode_page(raw, *, structured):
         protocol = True
     schema = obj.get("schema", obj.get("kind"))
     protocol = protocol or (isinstance(schema, str) and bool(_MARKER.fullmatch(schema)))
-    if not structured and not protocol:
-        return PageReceipt("plain", raw)
     exhibit = (
         isinstance(obj.get("kind"), str)
         and obj["kind"] in _KINDS
         and len(_EXHIBIT.intersection(obj)) >= 2
     )
+    if not structured and not protocol:
+        # A slide can quite literally teach JSON. In a text-only request the key
+        # names alone do not establish a transport envelope. Preserve every byte.
+        ambiguous = "schema" not in obj and (exhibit or
+            (set(obj) == {"figures"} and isinstance(obj["figures"], list)) or
+            (set(obj) == {"transcript", "figures"} and isinstance(obj["figures"], list)))
+        return PageReceipt("plain", raw, issue="literal_or_figure_receipt" if ambiguous else None)
     envelope = protocol or ("transcript" in obj and "figures" in obj)
     if envelope and (
         ("schema" in obj and obj["schema"] != SCHEMA)

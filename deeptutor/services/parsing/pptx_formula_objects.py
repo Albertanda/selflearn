@@ -23,8 +23,9 @@ from defusedxml.ElementTree import fromstring as safe_xml
 from deeptutor.services.parsing import office_math
 
 LEGACY_EXTRACTOR_VERSION = "pptx-formula-objects-v2"
-EXTRACTOR_VERSION = "pptx-formula-objects-v3"
-READABLE_VERSIONS = {LEGACY_EXTRACTOR_VERSION, EXTRACTOR_VERSION}
+LIMITS_EXTRACTOR_VERSION = "pptx-formula-objects-v3"
+EXTRACTOR_VERSION = "pptx-formula-objects-v4"
+READABLE_VERSIONS = {LEGACY_EXTRACTOR_VERSION, LIMITS_EXTRACTOR_VERSION, EXTRACTOR_VERSION}
 MAX_OBJECT_BYTES = 8 * 1024 * 1024
 MAX_XML_DEPTH = 80
 MAX_OBJECTS = 2000
@@ -318,7 +319,9 @@ def _decode_ole(blob: bytes) -> dict[str, Any]:
             "reason": "" if complete else ("mtef_unconsumed" if not consumed else "mathml_partial"),
             "mtef_version": int(getattr(result, "mtef_version", 3) or 3),
             "corrected_limits": parser.corrected_limits,
+            **({"corrected_square_roots": parser.corrected_square_roots} if getattr(parser, "corrected_square_roots", 0) else {}),
             "decoder_version": (
+                "document-equation-migration@4024fe5+selflearn-roots-v1" if getattr(parser, "corrected_square_roots", 0) else
                 "document-equation-migration@4024fe5+selflearn-limits-v1"
                 if version == "mtef_v3" else "document-equation-migration@4024fe5"
             ),
@@ -650,6 +653,13 @@ def write_material_objects(
     value = dict(catalog or collect_pptx_objects(path))
     if value.get("source_sha256") != record.get("sha256"):
         raise ValueError("formula catalog source changed")
+    active = objects_for_material(subject_id, record)
+    if active:
+        previous = (active.get("previous_catalog_sha256") if active.get("extractor_version") == EXTRACTOR_VERSION
+                    else catalog_digest(active))
+        if previous and not value.get("previous_catalog_sha256"):
+            value["previous_catalog_sha256"] = previous
+    value.pop("catalog_sha256", None)
     value["catalog_sha256"] = catalog_digest(value)
     if value.get("extractor_version") != EXTRACTOR_VERSION:
         raise ValueError("formula catalog extractor version mismatch")
@@ -671,6 +681,7 @@ def objects_for_material(
     mid, source = record["material_id"], record["sha256"]
     paths = [
         (root / EXTRACTOR_VERSION / f"{mid}-{source}.json", EXTRACTOR_VERSION),
+        (root / LIMITS_EXTRACTOR_VERSION / f"{mid}-{source}.json", LIMITS_EXTRACTOR_VERSION),
         (root / f"{mid}.json", LEGACY_EXTRACTOR_VERSION),
     ]
     for path, version in paths:

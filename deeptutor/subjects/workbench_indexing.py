@@ -704,12 +704,14 @@ async def run_index_job(subject_id: str, job_id: str) -> None:
         if course_records:
             prepared_rows = list(legacy_rows)
             summaries = []
+            deferred = []
             for record in course_records:
                 try:
                     row = await courseware_preparation.run_material(
-                        subject_id, record, ledger=meter._ledger(), job_id=job_id, strategy=strategy,
+                        subject_id, record, ledger=meter._ledger(), job_id=job_id, strategy=strategy, deferred=deferred,
                         enabled=(job_metadata.get("auto_repair") or {}).get("enabled", True), cancel=event.is_set,
                         authorized_model_ref=(job_metadata.get("auto_repair") or {}).get("model_ref"),
+                        shared_figure_review=record["material_id"] in (job_metadata.get("teaching_figure_material_ids") or []),
                     )
                 except Exception as exc:
                     logger.exception("Courseware preparation failed for %s", record["material_id"])
@@ -717,6 +719,7 @@ async def run_index_job(subject_id: str, job_id: str) -> None:
                            "reason": getattr(exc, "code", None) or "courseware_preparation_failed"}
                 summaries.append(row)
                 prepared_rows.append(row)
+            await courseware_preparation.finish_deferred(deferred)
             courseware_preparation.record_round(subject_id, job_id, summaries, update_reading_status=not legacy_rows)
             if event.is_set() or workbench_jobs.read_job(subject_id, job_id).get("cancel_requested"):
                 workbench_jobs.complete_job(subject_id, job_id, status="cancelled", phase="cancelled")
@@ -770,6 +773,22 @@ async def run_index_job(subject_id: str, job_id: str) -> None:
                 )
                 return
         if job.get("kind") == "document_prepare":
+            from deeptutor.subjects import teaching_figure_review as figure_review
+            new_ids = set(job_metadata.get("teaching_figure_material_ids") or ())
+            for record in records:
+                if record["material_id"] not in new_ids or Path(record["filename"]).suffix.lower() not in figure_review.SUPPORTED:
+                    continue
+                if event.is_set():
+                    break
+                policy = job_metadata.get("auto_repair") or {}
+                try:
+                    figure_review.start(subject_id, record, run_id=job_id, ledger_id=meter.ledger_id,
+                                        enabled=bool(policy.get("enabled")), model_ref=policy.get("model_ref"),
+                                        models=job_metadata.get("teaching_figure_models"))
+                    await figure_review.execute(subject_id, record, ledger=meter._ledger() if policy.get("enabled") else None,
+                                                cancelled=event.is_set)
+                except Exception:
+                    logger.exception("Could not prepare teaching figures for %s", record["material_id"])
             _finish_prepare(subject_id, job_id, kb_name=kb_name, task_id=task_id,
                             prepared_rows=prepared_rows)
             return

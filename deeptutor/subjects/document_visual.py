@@ -16,6 +16,8 @@ import base64
 from contextlib import suppress
 from copy import deepcopy
 import hashlib
+
+from . import exam_rows
 import io
 import json
 import logging
@@ -1651,8 +1653,9 @@ def create_visual_job(
         "budget_explicit": budget is not None,
         "force": clean_force,
         "regional_review": regional,
+        "exam_row_protocol": exam_rows.VERSION if exam_rows.eligible(record) else None,
         "projection_identity": projection_id,
-        "target_attempt_limit": 1 if regional or legacy_wire else repair_plan.DEFAULT_MAX_ATTEMPTS_PER_TARGET,
+        "target_attempt_limit": 1 if regional or legacy_wire or exam_rows.eligible(record) else repair_plan.DEFAULT_MAX_ATTEMPTS_PER_TARGET,
         "batch_size": repair_plan.DEFAULT_BATCH_TARGETS,
         "attempts": [],
         "results": [],
@@ -1843,6 +1846,9 @@ def _cache_identity(subject_id: str, material_id: str, *, meta, target) -> str:
             "fingerprint": str((meta.get("model") or {}).get("fingerprint") or ""),
         },
     }
+    if meta.get("exam_row_protocol"):
+        payload["exam_row_protocol"] = meta["exam_row_protocol"]
+        payload["input_sha256"] = target.get("input_sha256")
     if meta.get("regional_review"):
         payload.update(target_id=target["target_id"], input_sha256=target["input_sha256"],
                        baseline=meta["base_artifact_sha256"], revision=meta["base_parse_revision"],
@@ -2162,6 +2168,8 @@ async def run_document_visual_job(subject_id: str, job_id: str) -> None:
                     operation = asyncio.create_task(_call_vision(
                         runtime=resolved["runtime"], image_bytes=target["image_bytes"],
                         page=int(target["page"]), bbox=target.get("bbox"), max_tokens=max_tokens,
+                        **({"system_prompt_override": exam_rows.prompt(), "prompt_override": "Transcribe these rows.",
+                            "preserve_raw": True} if meta.get("exam_row_protocol") else {}),
                     ))
                     _INFLIGHT.add(operation)
                     operation.add_done_callback(lambda done: _INFLIGHT.discard(done))
@@ -2190,8 +2198,21 @@ async def run_document_visual_job(subject_id: str, job_id: str) -> None:
                         "error_code": call_result.get("error_code"),
                     })
                     text = str(call_result.get("text") or "")
+                    if meta.get("exam_row_protocol") and not call_result.get("error_code"):
+                        if call_result.get("truncated"):
+                            text = ""
+                            call_result["error_code"] = "truncated"
+                        else:
+                            try:
+                                rows = exam_rows.record_reply(subject_id, source_sha256=meta["expected_source_sha256"],
+                                    page=int(target["page"]), raw=text, image_sha256=hashlib.sha256(target["image_bytes"]).hexdigest(),
+                                    model_identity=meta["model"]["fingerprint"], crop_bbox=target.get("bbox"))
+                                text = "\n\n".join(exam_rows.labelled(row) for row in rows)
+                            except (ValueError, OSError):
+                                text = ""
+                                call_result["error_code"] = "exam_rows_unreadable"
                     if call_result.get("error_code"):
-                        status = "unknown" if meta.get("regional_review") and call_result["error_code"] in {"timeout", "provider_error"} else "failed"
+                        status = "unknown" if (meta.get("regional_review") or meta.get("exam_row_protocol")) and call_result["error_code"] in {"timeout", "provider_error"} else "failed"
                         error_code = str(call_result["error_code"])
                     elif not text:
                         status, error_code = "failed", "empty_response"

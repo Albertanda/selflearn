@@ -66,7 +66,7 @@ def manifest_row(subject_id, record):
         else:
             from deeptutor.subjects.learning.initial_publication import _eligible
 
-            blocks = _eligible(mid, projection)[0]
+            blocks = _eligible(mid, projection, subject_id=subject_id, record=record)[0]
     blocks = [dict(row) for row in blocks if str(row.get("text") or "").strip()]
     if record.get("representation") == "lecture_signals":
         from deeptutor.subjects import lesson_signal_publication

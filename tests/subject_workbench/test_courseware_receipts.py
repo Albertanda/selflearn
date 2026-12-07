@@ -212,7 +212,7 @@ def test_historical_prompt_cache_preserves_unknown_delivery_and_bound_page(wb_ru
     json_store.make_directory(path.parent)
     json_store.atomic_write_object(path, {"cache_key": key, "delivery": "unknown"})
     assert prep._page_prompt(sha, fp, image, 7, frozen) == old_prompt
-    assert prep._page_prompt(sha, fp, image, 8, frozen) == new_prompt
+    assert prep._page_prompt(sha, fp, image, 8, frozen) == prep.PAGE_BODY_PROMPT
     raw = json.dumps({SCHEMA: {"transcript": BODY, "figures": []}})
     json_store.atomic_write_object(
         path, {"cache_key": key, "text": raw, "text_digest": prep._digest(raw)}
@@ -260,3 +260,43 @@ def test_prior_machine_publication_cannot_reintroduce_quarantined_wire_body(
     snapshot = drafts.view(sid, mid)
     assert snapshot["pages"][0]["text"] != raw
     assert all(item["text"] != raw for item in snapshot["pages"][0]["candidates"].values())
+
+
+@pytest.mark.parametrize("prompt", [prep.PAGE_BODY_PROMPT, prep.TRANSCRIPT_ONLY_PROMPT, prep.REGION_TEXT_PROMPT])
+def test_text_request_does_not_treat_code_as_historical_joint_protocol(prompt):
+    structured = prep._structured_prompt(prompt)
+    assert not structured
+    literal = '{"schema":"lesson-example","transcript":"chapter","figures":[]}'
+    assert receipts.decode_page(literal, structured=structured) == receipts.PageReceipt("plain", literal)
+    ambiguous = '{"transcript":"chapter","figures":[]}'
+    code_fence = chr(96) * 3
+    fenced = code_fence + "json\n" + ambiguous + "\n" + code_fence
+    for raw in (ambiguous, fenced, '{"kind":"table","objects":[],"relations":[]}'):
+        parsed = receipts.decode_page(raw, structured=structured)
+        assert parsed.transcript == raw and parsed.issue == "literal_or_figure_receipt"
+    explicit = json.dumps({"schema": SCHEMA, "figures": []})
+    bare = receipts.decode_page(explicit, structured=structured)
+    assert bare.kind == "figure_only" and not bare.transcript and bare.issue == "missing_page_transcript"
+    old = receipts.decode_page(ambiguous, structured=prep._structured_prompt(prep._legacy_combined_prompt([])))
+    assert old.kind == "envelope" and old.transcript == "chapter"
+
+
+@pytest.mark.parametrize("raw,previous,kind", [
+    ('{"schema":"demo","transcript":"chapter","figures":[]}', "", "invalid_envelope"),
+    ('{"transcript":"chapter","figures":[]}', "chapter", "envelope"),
+])
+def test_recover_misdecoded_literal_from_exact_page_receipt_without_model(monkeypatch, raw, previous, kind):
+    from deeptutor.subjects import courseware_receipt_recovery as recovery
+
+    key = "a" * 64
+    ev = {"image_sha256":"b"*64, "model_fingerprint":"config",
+          "receipt_kind":kind, "page_receipt_key":key, "receipt_structured":True}
+    row = {"reason":"invalid_page_receipt", "versions":{}, "evidence":ev, "slide_id":None}
+    if previous:
+        row["latest"] = drafts._add_reading(row, text=previous, method="page_ocr", evidence=ev, source_sha256="c"*64, page=1)
+    monkeypatch.setattr(recovery, "_receipt", lambda *args: ("cached", key, raw, False))
+    rec = {"sha256":"c"*64, "revision":"r"}
+    report, changed = recovery._recover_page(rec,row,1,{}, {})
+    assert changed, report
+    assert row["versions"][row["latest"]]["text"] == raw
+    assert not recovery._recover_page(rec,row,1,{}, {})[1]

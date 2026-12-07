@@ -134,3 +134,127 @@ def test_scan_reports_usage_by_kind_and_keeps_wire_limits(
         "page": {"targets": 1, "sample_count": 3, "input_tokens": 160, "output_tokens": 20},
         "figure": {"targets": 1, "sample_count": 1, "input_tokens": 50, "output_tokens": 0},
     }
+
+
+def test_model_changed_during_authorized_upgrade_keeps_the_parent_resumable(
+    wb_client, wb_subject, no_worker, monkeypatch
+):
+    sid, mid, _, _ = course(wb_client, wb_subject)
+    model = {
+        "ref": {"profile_id": "v", "model_id": "v", "fingerprint": "v"},
+        "recipient": "stub",
+        "model": "v",
+    }
+    monkeypatch.setattr(up, "_model", lambda: model)
+    monkeypatch.setattr(up, "_busy", lambda *args: False)
+    asyncio.run(up.scan())
+    plan = up.status()["plan"]
+    assert plan["max_calls"] > 0
+    up.control(
+        "approve", plan["digest"], max_calls=1, max_input_tokens=4096, max_output_tokens=4096
+    )
+    attempts = []
+
+    async def prepare(_sid, rec, *, ledger, job_id, **kwargs):
+        attempts.append((job_id, ledger.path))
+        if len(attempts) == 1:
+            return {"state": "partial", "reason": "model_changed"}
+        return {"state": "prepared", "reason": ""}
+
+    monkeypatch.setattr(up.prepare, "run_material", prepare)
+    asyncio.run(up.drive())
+    assert up.status()["run"]["status"] == "paused" and up.status()["run"]["done"] == []
+    up.control("resume", plan["digest"])
+    asyncio.run(up.drive())
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert up.status()["run"]["status"] == "complete" and up.status()["run"]["done"] == [
+        sid + "/" + mid
+    ]
+
+
+def test_upgrade_keeps_actionable_preparation_failures_private_until_recognized(
+    tmp_path, monkeypatch
+):
+    """Run a five-material upgrade against frozen identities and a no-send reader."""
+    import asyncio
+    from contextlib import nullcontext
+
+    from deeptutor.subjects import courseware_upgrade as up
+
+    reasons = (
+        "source_changed",
+        "pair_changed",
+        "layout_reference_changed",
+        "material_busy",
+        "unexpected",
+    )
+    model = {"ref": {"fingerprint": "f"}}
+    materials = [
+        dict(
+            subject_id="subject",
+            material_id=mid,
+            source_revision="r",
+            source_sha256="sha",
+            strategy="full_page",
+            legacy=True,
+            targets=[[1, None]],
+        )
+        for mid in reasons
+    ]
+    monkeypatch.setattr(up, "_root", lambda **kwargs: tmp_path)
+    monkeypatch.setattr(up, "_exclusive", lambda: nullcontext(True))
+    monkeypatch.setattr(up, "_model", lambda: model)
+    monkeypatch.setattr(up.budget_ledger, "open_for_job", lambda *a, **k: object())
+    monkeypatch.setattr(
+        up.material_catalog,
+        "find_material",
+        lambda sid, mid: (
+            dict(
+                revision="changed" if mid == "source_changed" else "r",
+                sha256="sha",
+                material_id=mid,
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        up.document_pairs,
+        "active_variant_context",
+        lambda sid, mid: (
+            {"document_id": "other", "is_primary": True} if mid == "pair_changed" else None
+        ),
+    )
+    monkeypatch.setattr(
+        up.drafts,
+        "_state",
+        lambda sid, mid: (
+            {"layout_reference": {"pdf_sha256": "different"}}
+            if mid == "layout_reference_changed"
+            else {}
+        ),
+    )
+    monkeypatch.setattr(up, "_busy", lambda sid, mid: mid == "material_busy")
+    attempts = []
+
+    async def reader(sid, rec, **kw):
+        attempts.append(rec["material_id"])
+        raise ValueError("an internal path with user information")
+
+    monkeypatch.setattr(up.prepare, "run_material", reader)
+    up._save(
+        "run",
+        dict(
+            status="authorized",
+            job_id="swj_test",
+            ledger_subject="subject",
+            plan={"materials": materials, "model": model},
+            budget={},
+            done=[],
+            errors={},
+        ),
+    )
+    asyncio.run(up.drive())
+    saved = up._read("run")
+    assert saved["status"] == "partial" and attempts == ["unexpected"]
+    assert saved["errors"] == {
+        "subject/" + mid: mid if mid != "unexpected" else "ValueError" for mid in reasons
+    }

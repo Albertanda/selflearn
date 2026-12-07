@@ -160,6 +160,12 @@ def _reading_path(key):
     )
 
 
+def focus_metadata(key):
+    # Cache provenance stays tenant-scoped. Old successful caches may have no usage receipt.
+    cached = json_store.read_object(_reading_path(key), default={})
+    return {k:cached[k] for k in ("usage","attempt","incomplete_sha256") if k in cached and cached.get("cache_key")==key}
+
+
 def _cached_reading(filename, key):
     corrupt = ("unknown_delivery", "", "cache_corrupt")
     try:
@@ -179,7 +185,8 @@ def _cached_reading(filename, key):
         and "text" not in payload
         and "text_digest" not in payload
     ):
-        return None
+        reason = payload.get("failure_reason")
+        return ("failed", "", reason) if reason in {"truncated", "empty_response"} else None
     text = payload.get("text")
     if isinstance(text, str) and text.strip() and "delivery" not in payload:
         try:
@@ -190,10 +197,15 @@ def _cached_reading(filename, key):
     return corrupt
 
 
-async def _call(sid, rec, ledger, job_id, ref, pixels, page, bbox, prompt, cancel, *, allow_send):
+async def _call(
+    sid, rec, ledger, job_id, ref, pixels, page, bbox, prompt, cancel, *, allow_send, scope=None
+):
     image_sha = hashlib.sha256(pixels).hexdigest()
     fingerprint = ref["fingerprint"]
-    key = _digest([rec["sha256"], fingerprint, image_sha, page, bbox, prompt, "no-reasoning-v2"])
+    identity = [rec["sha256"], fingerprint, image_sha, page, bbox, prompt, "no-reasoning-v2"]
+    if scope is not None:
+        identity.append(scope)
+    key = _digest(identity)
     filename = _reading_path(key)
     cached = _cached_reading(filename, key)
     if cached:
@@ -268,7 +280,11 @@ async def _call(sid, rec, ledger, job_id, ref, pixels, page, bbox, prompt, cance
             max_tokens=cap,
             prompt_override=f"Transcribe the visible page {page}."
             if bbox is None
-            else f"Describe the visible figure from page {page}.",
+            else (
+                f"Transcribe only the visible content in this crop from page {page}."
+                if prompt == REGION_TEXT_PROMPT
+                else f"Describe the visible figure from page {page}."
+            ),
             system_prompt_override=prompt,
             on_wire_send=mark_sent,
             preserve_raw=True,
@@ -295,14 +311,24 @@ async def _call(sid, rec, ledger, job_id, ref, pixels, page, bbox, prompt, cance
         if not sent and str(exc) in {"source_changed", "model_changed"}:
             return "pending", "", str(exc), image_sha
         return ("unknown_delivery" if sent else "failed"), "", "provider_unavailable", image_sha
+    receipt = {"cache_key": key, "attempt": attempt}
+    if prompt.startswith("focused-questions-v2\n"):
+        receipt["usage"] = {k:result.get(k) for k in ("actual_input_tokens","actual_output_tokens","usage_source")}
+        if not ok:
+            receipt["failure_reason"] = "truncated" if result.get("truncated") else "empty_response"
+            if text and result.get("truncated"):
+                # Kept only for inspecting the supplier's response. The cache reader
+                # deliberately continues to expose this delivery as failed.
+                receipt["incomplete_response"] = text
+                receipt["incomplete_sha256"] = hashlib.sha256(text.encode()).hexdigest()
     if not ok:
         json_store.atomic_write_object(
-            filename, {"cache_key": key, "delivery": "received", "attempt": attempt}
+            filename, dict(receipt, delivery="received")
         )
         return "failed", "", "truncated" if result.get("truncated") else "empty_response", image_sha
     json_store.make_directory(filename.parent)
     json_store.atomic_write_object(
-        filename, {"cache_key": key, "text": text, "text_digest": _digest(text)}
+        filename, dict(receipt, text=text, text_digest=_digest(text))
     )
     return "success", text, None, image_sha
 
@@ -316,6 +342,168 @@ TRANSCRIPT_ONLY_PROMPT = (
 )
 
 
+PAGE_BODY_PROMPT = (
+    document_visual.VISUAL_SYSTEM_PROMPT
+    + "\nRead the whole page, including paragraphs, labels, legends, conditions and footnotes."
+    + " Keep formulas at their position in the text. Do not add diagram descriptions or a response envelope."
+)
+
+
+REGION_TEXT_PROMPT = (
+    document_visual.VISUAL_SYSTEM_PROMPT
+    + "\nTranscribe only the supplied crop, preserving the exact wording and symbols. "
+    + "Do not complete cut-off text or infer any missing conditions. Return only the transcription."
+)
+
+
+def _structured_prompt(prompt):
+    return prompt not in (document_visual.VISUAL_SYSTEM_PROMPT, PAGE_BODY_PROMPT,
+                          TRANSCRIPT_ONLY_PROMPT, REGION_TEXT_PROMPT)
+
+
+def _region_receipt_identity(entry):
+    # Same key as _call for REGION_TEXT_PROMPT. It identifies the exact encoded
+    # pixels, coordinates, renderer input (PDF), slide and provider configuration.
+    source, model, image, page, box, pdf, slide = (
+        entry[k] for k in ("source_sha256", "model_fingerprint", "image_sha256", "page",
+                           "bbox", "pdf_sha256", "slide_id")
+    )
+    return _digest([source, model, image, page, box, REGION_TEXT_PROMPT, "no-reasoning-v2", [pdf, slide]])
+
+
+def _region_binding_file(entry):
+    return _reading_path(_digest(["courseware-region-pixels-v1", entry["source_sha256"],
+        entry["page"], entry["slide_id"], entry["pdf_sha256"], entry["model_fingerprint"],
+        entry["bbox"], entry["region_id"], entry["source_proof"]]))
+
+
+def _region_binding(entry, key):
+    return {"version": 1, "receipt_key": key, "image_sha256": entry["image_sha256"],
+            "text_sha256": hashlib.sha256(entry["text"].encode()).hexdigest()}
+
+
+def _receipt_matches(entry, key):
+    cached = _cached_reading(_reading_path(key), key)
+    return bool(cached and cached[0] == "cached" and
+        courseware_receipts.decode_page(cached[1], structured=False).transcript == entry["text"])
+
+
+def bind_region_pixels(entry, pixels):
+    """Only the preparation worker, holding the actual freshly rendered crop, binds a receipt."""
+    if hashlib.sha256(pixels).hexdigest() != entry["image_sha256"]:
+        return False
+    key = _region_receipt_identity(entry)
+    if not _receipt_matches(entry, key):
+        return False
+    binding = _region_binding(entry, key)
+    path = _region_binding_file(entry)
+    with json_store.json_transaction(path.parent):
+        old = json_store.read_object(path, default={})
+        if old and old != binding:
+            return False
+        if not old:
+            json_store.atomic_write_object(path, binding)
+    entry.update(receipt_key=key, text_sha256=binding["text_sha256"])
+    return True
+
+
+def verified_region_receipt(entry):
+    """Draft reads check two independently stored records without rerendering the PDF."""
+    if not entry.get("receipt_key") or not entry.get("text_sha256"):
+        return False
+    try:
+        key = _region_receipt_identity(entry)
+        binding = _region_binding(entry, key)
+        return bool(entry["receipt_key"] == key and entry["text_sha256"] == binding["text_sha256"]
+            and json_store.read_object(_region_binding_file(entry), default={}) == binding
+            and _receipt_matches(entry, key))
+    except (ValueError, KeyError, OSError, RuntimeError, WorkbenchError, RecursionError, UnicodeError):
+        return False
+
+
+def _region_key(page, item):
+    box = item.get("bbox")
+    if (
+        not item.get("source_proof")
+        or not item.get("region_id")
+        or not isinstance(box, (tuple, list))
+        or len(box) != 4
+        or any(type(c) not in (int, float) or not 0 <= c <= 1 for c in box)
+        or not (box[0] < box[2] and box[1] < box[3])
+    ):
+        return None
+    return (page, item["region_id"], item["source_proof"], tuple(box))
+
+
+def remaining_text_regions(snapshot):
+    seen = set()
+    for page in snapshot.get("pages", []):
+        if not page.get("text") or page.get("status") in {"unknown_delivery", "blank"}:
+            continue
+        for item in page.get("coverage_regions", []):
+            key = _region_key(page["page"], item)
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            yield {
+                "page": page["page"],
+                "slide_id": page.get("slide_id"),
+                "bbox": list(key[3]),
+                "region_id": key[1],
+                "source_proof": key[2],
+            }
+
+
+def _store_region_reading(sid, record, entry):
+    from deeptutor.subjects import courseware_drafts as drafts
+
+    mid = record["material_id"]
+    with json_store.json_transaction(store.subject_dir(sid)):
+        state = drafts._state(sid, mid)
+        row = state.get("pages", {}).get(str(entry["page"]), {})
+        evidence = row.get("evidence", {})
+        if (
+            not drafts._match(record, state)
+            or row.get("slide_id") != entry["slide_id"]
+            or evidence.get("pdf_sha256") != entry["pdf_sha256"]
+            or (
+                state.get("layout_reference")
+                and state["layout_reference"]["pdf_sha256"] != entry["pdf_sha256"]
+            )
+        ):
+            raise ValueError("source_changed")
+        prior = evidence.setdefault("region_transcripts", [])
+        identity = ("region_id", "source_proof", "image_sha256", "model_fingerprint")
+        old = next((r for r in prior if all(r.get(k) == entry[k] for k in identity)), None)
+        upgrading = (old and old.get("text") and entry.get("receipt_key")
+                     and not verified_region_receipt(old) and verified_region_receipt(entry))
+        if old and not upgrading and (old.get("text") or old.get("status") == "unknown_delivery" or old == entry):
+            return
+        if old:
+            prior.remove(old)
+        prior.append(entry)
+        drafts._save(sid, mid, state)
+
+
+async def finish_deferred(stages):
+    # The input may contain many documents from a single upload round.
+    blocked = set()
+    for phase in ("regions", "figures"):
+        for index, stage in enumerate(stages):
+            if index in blocked:
+                continue
+            try:
+                await stage[phase]()
+            except (OSError, ValueError, RuntimeError, WorkbenchError) as exc:
+                logging.getLogger(__name__).warning("Deferred courseware %s failed", phase, exc_info=True)
+                code = getattr(exc, "code", None)
+                reason = getattr(code, "value", code) or (
+                    "region_inventory_unavailable" if phase == "regions" else "figure_pending"
+                )
+                stage["result"].update(state="partial", reason=reason)
+                blocked.add(index)
+
+
 def needs_transcript_only(row):
     evidence = row.get("evidence") or {}
     if evidence.get("transcript_only_state") == "required":
@@ -325,11 +513,16 @@ def needs_transcript_only(row):
         ev = latest.get("evidence") or {}
         if latest.get("method") != "page_ocr" or ev.get("receipt_kind"):
             return False
-        return courseware_receipts.decode_page(
-            latest.get("text", ""), structured=bool(ev.get("active_figure_ids"))
-        ).kind == "figure_only"
-    return (evidence.get("receipt_kind") == "figure_only" or
-            (row.get("receipt_recovery") or {}).get("classification") == "figure_only")
+        return (
+            courseware_receipts.decode_page(
+                latest.get("text", ""), structured=bool(ev.get("active_figure_ids"))
+            ).kind
+            == "figure_only"
+        )
+    return (
+        evidence.get("receipt_kind") == "figure_only"
+        or (row.get("receipt_recovery") or {}).get("classification") == "figure_only"
+    )
 
 
 def _legacy_combined_prompt(frozen):
@@ -350,7 +543,9 @@ def _legacy_combined_prompt(frozen):
 def _combined_prompt(frozen, *, previous=False):
     from deeptutor.subjects import courseware_figures
 
-    prompt = courseware_figures.LEGACY_FIGURE_PROMPT if previous else courseware_figures.FIGURE_PROMPT
+    prompt = (
+        courseware_figures.LEGACY_FIGURE_PROMPT if previous else courseware_figures.FIGURE_PROMPT
+    )
     exhibit_rules = prompt.partition("Return ONE JSON object with ")[2]
     return (
         document_visual.VISUAL_SYSTEM_PROMPT.partition("Output only the transcript")[0]
@@ -370,16 +565,49 @@ def _page_key(sha, fingerprint, pixels_sha, page, prompt):
     return _digest([sha, fingerprint, pixels_sha, page, None, prompt, "no-reasoning-v2"])
 
 
-def _page_prompt(sha, fingerprint, pixels_sha, page, frozen):
+def _cached_joint_exhibits(sha, fingerprint, image_sha, n, frozen):
     if not frozen:
-        return document_visual.VISUAL_SYSTEM_PROMPT
-    current = _combined_prompt(frozen)
-    # A bound legacy receipt (including unknown delivery) prevents a second request.
-    for prompt in (current, _combined_prompt(frozen, previous=True), _legacy_combined_prompt(frozen)):
+        return {}
+    exhibits = {}
+    for prompt in (
+        _combined_prompt(frozen),
+        _combined_prompt(frozen, previous=True),
+        _legacy_combined_prompt(frozen),
+    ):
+        key = _page_key(sha, fingerprint, image_sha, n, prompt)
+        hit = _cached_reading(_reading_path(key), key)
+        if hit and hit[0] == "cached":
+            decoded = courseware_receipts.decode_page(hit[1], structured=True)
+            for identity, exhibit in courseware_receipts.bound_exhibits(decoded, frozen).items():
+                exhibits.setdefault(identity, exhibit)
+    return exhibits
+
+
+def _page_prompt(sha, fingerprint, pixels_sha, page, frozen):
+    ordinary = document_visual.VISUAL_SYSTEM_PROMPT
+    historical = (
+        [
+            _combined_prompt(frozen),
+            _combined_prompt(frozen, previous=True),
+            _legacy_combined_prompt(frozen),
+        ]
+        if frozen
+        else []
+    )
+    preferred = PAGE_BODY_PROMPT
+    # An intact legacy transcript is a valid result. Unknown delivery for ANY
+    # equivalent prompt blocks dispatch, including a switch to text-only.
+    selected = None
+    for prompt in dict.fromkeys([preferred, *historical, ordinary, TRANSCRIPT_ONLY_PROMPT]):
         key = _page_key(sha, fingerprint, pixels_sha, page, prompt)
-        if _cached_reading(_reading_path(key), key) is not None:
+        hit = _cached_reading(_reading_path(key), key)
+        if hit is None:
+            continue
+        if hit[0] == "unknown_delivery":
             return prompt
-    return current
+        if selected is None:
+            selected = prompt
+    return selected or preferred
 
 
 def _split_page_reply(raw, frozen):
@@ -400,22 +628,21 @@ async def run_material(
     authorized_model_ref=_ACTIVE_MODEL,
     authorized_targets=None,
     transcript_only_pages=(),
+    deferred=None,
+    text_region_targets=(),
+    resume_original=False,
+    shared_figure_review=False,
 ):
     from deeptutor.subjects import courseware_drafts, courseware_figures
 
     if Path(record["filename"]).suffix.lower() == ".pptx":
-        from deeptutor.services.parsing import pptx_formula_objects
+        from deeptutor.services.parsing.formula_catalog_upgrade import prepare_material_catalog
 
-        # The source inventory depends only on the validated original OOXML.
-        # It must remain usable when a missing canvas blocks whole-slide rendering.
-        if pptx_formula_objects.objects_for_material(sid, record) is None:
-            await asyncio.to_thread(_checked_source, sid, record)
-            try:
-                await asyncio.to_thread(pptx_formula_objects.write_material_objects, sid, record)
-            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-                logging.getLogger(__name__).warning(
-                    "PPTX formula inventory unavailable", exc_info=True
-                )
+        # Original OOXML is sufficient for the inventory even when slide rendering is unavailable.
+        try:
+            await asyncio.to_thread(prepare_material_catalog, sid, record)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            logging.getLogger(__name__).warning("PPTX formula inventory unavailable", exc_info=True)
     try:
         path, info = await asyncio.to_thread(reference_pdf, sid, record)
     except pptx_page_preview.PptxPreviewError as exc:
@@ -429,11 +656,20 @@ async def run_material(
         else authorized_model_ref
     )
     counts = Counter()
+    figure_tasks = []
     problem = _problem_pages(sid, record) if strategy == "problem_pages" else set()
     mid = record["material_id"]
     stop = None
-    prior_pages = courseware_drafts._state(sid, mid).get("pages", {})
+    prior_state = courseware_drafts._state(sid, mid)
+    prior_pages = prior_state.get("pages", {})
+    previous_regions = {}
+    if prior_pages:
+        for old_figure in courseware_drafts.current_figures(sid, mid, prior_state):
+            previous_regions.setdefault(old_figure["page"], []).append(old_figure["bbox"])
     scoped_pages = {n for n, _ in authorized_targets} if authorized_targets is not None else None
+
+    if scoped_pages is not None:
+        scoped_pages.update(t["page"] for t in text_region_targets)
 
     async def supplement(n, slide, previous):
         # Preserve all figure revisions and their active membership. The source
@@ -444,6 +680,7 @@ async def run_material(
             or prior.get("physical_page") != n
             or previous.get("slide_id") != slide
             or not ref
+            or (resume_original and prior.get("model_fingerprint") != ref["fingerprint"])
         ):
             return "supplement_source_unavailable", None
         pixels, *_ = await asyncio.to_thread(document_visual._pdf_page_png, path, page=n, bbox=None)
@@ -475,7 +712,7 @@ async def run_material(
             "model_fingerprint": ref["fingerprint"],
         }
         if status in {"success", "cached"}:
-            decoded = courseware_receipts.decode_page(raw, structured=True)
+            decoded = courseware_receipts.decode_page(raw, structured=False)
             text = decoded.transcript
             ev["receipt_kind"] = decoded.kind
             if text:
@@ -528,8 +765,15 @@ async def run_material(
             if missing_transcript or n in transcript_only_pages:
                 if (
                     not missing_transcript
-                    or n not in transcript_only_pages
-                    or scoped_pages is None
+                    or not (
+                        n in transcript_only_pages
+                        and scoped_pages is not None
+                        or scoped_pages is None
+                        and (
+                            previous.get("evidence", {}).get("body_job_id") == job_id
+                            or resume_original
+                        )
+                    )
                     or not permitted(n, None)
                     or ledger is None
                     or stop
@@ -562,8 +806,12 @@ async def run_material(
             evidence = {
                 "pdf_sha256": info["pdf_sha256"],
                 "physical_page": n,
+                "body_job_id": job_id
+                if enabled and ledger is not None
+                else previous.get("evidence", {}).get("body_job_id"),
                 "native_text": native,
                 "identity_basis": info["identity_basis"],
+                "figure_inventory_version": 2,
                 "model_fingerprint": (ref or {}).get("fingerprint"),
                 "issues": [],
                 "active_figure_ids": [],
@@ -587,13 +835,21 @@ async def run_material(
                 pptx_path=orig_path if orig_path.suffix.lower() == ".pptx" else None,
                 slide_id=slide,
             )
+            old = previous.get("evidence", {})
+            if (old.get("figure_inventory_version", 1) < 2 and old.get("page_receipt_key")
+                    and old.get("pdf_sha256") == info["pdf_sha256"] and previous.get("slide_id") == slide):
+                # Preserve the exact pixel ordering in earlier joint receipts, including
+                # an empty figure inventory. Newly discovered grid crops use their own consent.
+                boxes = [r["bbox"] for r in old.get("receipt_regions", []) if r.get("bbox")]
+                boxes.extend(b for b in previous_regions.get(n, []) if b not in boxes)
+                diagrams = [{"bbox": b} for b in boxes]
+                evidence["figure_inventory_version"] = old.get("figure_inventory_version", 1)
             text = ""
             frozen = []
             combined = {}
-            previews = {}
             why = None
-            if cancel() or stop:
-                status, why = stop or ("pending", "cancelled")
+            if cancel():
+                status, why = "pending", "cancelled"
             elif _blank(page):
                 status = "blank"
             elif (
@@ -612,8 +868,6 @@ async def run_material(
                 )
                 for region in diagrams[:4]:
                     box = region["bbox"]
-                    if authorized_targets is not None and (n, tuple(box)) not in authorized_targets:
-                        continue
                     try:
                         if tuple(box) == (0, 0, 1, 1):
                             data = pixels[0]
@@ -625,108 +879,140 @@ async def run_material(
                             )[0]
                     except (ValueError, OSError, RuntimeError, WorkbenchError):
                         continue
-                    previews[tuple(box)] = data
                     frozen.append({"bbox": box, "image_sha256": hashlib.sha256(data).hexdigest()})
                 page_sha = hashlib.sha256(pixels[0]).hexdigest()
+                combined = _cached_joint_exhibits(
+                    record["sha256"], ref["fingerprint"], page_sha, n, frozen
+                )
                 prompt = _page_prompt(record["sha256"], ref["fingerprint"], page_sha, n, frozen)
                 evidence["page_receipt_key"] = _page_key(
                     record["sha256"], ref["fingerprint"], page_sha, n, prompt
                 )
-                evidence["receipt_structured"] = bool(frozen)
-                evidence["receipt_regions"] = frozen
-                status, text, why, pixel_sha = await _call(
-                    sid,
-                    record,
-                    ledger,
-                    job_id,
-                    ref,
-                    pixels[0],
-                    n,
-                    None,
-                    prompt,
-                    cancel,
-                    allow_send=permitted(n, None),
-                )
-                if status in {"success", "cached"}:
-                    decoded = courseware_receipts.decode_page(text, structured=bool(frozen))
-                    text = decoded.transcript
-                    combined = courseware_receipts.bound_exhibits(decoded, frozen)
-                    evidence["receipt_kind"] = decoded.kind
-                    if decoded.issue:
-                        evidence["issues"].append(decoded.issue)
-                    if not text.strip():
-                        status, why = "failed", decoded.issue or "missing_page_transcript"
-                evidence["image_sha256"] = pixel_sha
-                if "[UNREADABLE]" in text or "\ufffd" in text:
-                    evidence["issues"].append("unreadable_content")
-            if status == "budget_paused" or why == "model_changed":
-                stop = (status, why)
-            for region in diagrams:
-                box = region["bbox"]
-                image_sha = None
-                reply = None
-                fig_status = "pending"
-                if not stop and ref and not cancel():
-                    crop = previews.get(tuple(box))
-                    if crop is None:
-                        crop = (
-                            await asyncio.to_thread(
-                                document_visual._pdf_page_png, path, page=n, bbox=box
-                            )
-                        )[0]
-                    image_sha = hashlib.sha256(crop).hexdigest()
-                    reply = combined.get((tuple(box), image_sha))
-                    candidate = courseware_figures.validate_reply(
-                        reply,
-                        source_sha256=record["sha256"],
-                        page=n,
-                        bbox=box,
-                        image_sha256=image_sha,
-                        slide_id=slide,
+                structured = _structured_prompt(prompt)
+                evidence["receipt_structured"] = structured
+                evidence["receipt_regions"] = (
+                    frozen
+                    if prompt
+                    not in (
+                        PAGE_BODY_PROMPT,
+                        TRANSCRIPT_ONLY_PROMPT,
+                        document_visual.VISUAL_SYSTEM_PROMPT,
                     )
-                    if candidate["status"] == "reviewable" and (
-                        candidate.get("legends") or candidate["relations"]
-                        or candidate["values"]
-                        or (candidate["kind"] == "photo" and candidate["objects"])
+                    else []
+                )
+                previous_ev = previous.get("evidence") or {}
+                blocked_delivery = (
+                    previous.get("status") == "unknown_delivery"
+                    and previous_ev.get("image_sha256") == page_sha
+                    and previous_ev.get("pdf_sha256") == info["pdf_sha256"]
+                    and previous_ev.get("model_fingerprint") == ref["fingerprint"]
+                    and previous.get("slide_id") == slide
+                )
+                if blocked_delivery:
+                    status, text, why, pixel_sha = (
+                        "unknown_delivery",
+                        "",
+                        "unknown_delivery",
+                        page_sha,
+                    )
+                    evidence.update(
+                        {
+                            k: previous_ev[k]
+                            for k in ("page_receipt_key", "receipt_regions", "receipt_structured")
+                            if k in previous_ev
+                        }
+                    )
+                else:
+                    status, text, why, pixel_sha = await _call(
+                        sid,
+                        record,
+                        ledger,
+                        job_id,
+                        ref,
+                        pixels[0],
+                        n,
+                        None,
+                        prompt,
+                        cancel,
+                        allow_send=not stop and permitted(n, None),
+                    )
+                if stop and status == "pending":
+                    status, why = stop
+                if status in {"success", "cached"}:
+                    decoded = courseware_receipts.decode_page(text, structured=structured)
+                    text = decoded.transcript
+                    combined.update(courseware_receipts.bound_exhibits(decoded, frozen))
+                    if (
+                        decoded.kind == "figure_only"
+                        and prompt not in (PAGE_BODY_PROMPT, TRANSCRIPT_ONLY_PROMPT)
+                        and not stop
+                        and permitted(n, None)
+                        and not previous
+                        and not legacy
+                        and scoped_pages is None
                     ):
-                        fig_status, fig_reason = "page_reading", None
-                    else:
-                        prompt = courseware_figures.FIGURE_PROMPT
-                        for option in (prompt, courseware_figures.LEGACY_FIGURE_PROMPT):
-                            key = _digest([record["sha256"], ref["fingerprint"], image_sha, n, box, option, "no-reasoning-v2"])
-                            if _cached_reading(_reading_path(key), key) is not None:
-                                prompt = option
-                                break
-                        fig_status, reply, fig_reason, image_sha = await _call(
+                        # A newly uploaded copy can reuse an older figure receipt
+                        # and use its own authorized budget for the missing text.
+                        status, raw, why, _ = await _call(
                             sid,
                             record,
                             ledger,
                             job_id,
                             ref,
-                            crop,
+                            pixels[0],
                             n,
-                            box,
-                            prompt,
+                            None,
+                            TRANSCRIPT_ONLY_PROMPT,
                             cancel,
-                            allow_send=permitted(n, box),
+                            allow_send=True,
                         )
-                    if not reply:
-                        reply = None
-                    if fig_status == "budget_paused":
-                        stop = (fig_status, fig_reason)
-                item = courseware_figures.validate_reply(
-                    reply,
+                        evidence["page_receipt_key"] = _page_key(
+                            record["sha256"],
+                            ref["fingerprint"],
+                            page_sha,
+                            n,
+                            TRANSCRIPT_ONLY_PROMPT,
+                        )
+                        evidence["receipt_regions"] = []
+                        evidence["receipt_structured"] = False
+                        if status in {"success", "cached"}:
+                            decoded = courseware_receipts.decode_page(raw, structured=False)
+                            text = decoded.transcript
+                    evidence["receipt_kind"] = decoded.kind
+                    if decoded.issue:
+                        evidence["issues"].append(decoded.issue)
+                    if not text.strip() and status in {"success", "cached"}:
+                        status, why = "failed", decoded.issue or "missing_page_transcript"
+                evidence["image_sha256"] = pixel_sha
+                if "[UNREADABLE]" in text or "\ufffd" in text:
+                    evidence["issues"].append("unreadable_content")
+            previous_ev = previous.get("evidence", {})
+            if (
+                previous.get("slide_id") == slide
+                and previous_ev.get("pdf_sha256") == info["pdf_sha256"]
+            ):
+                if previous_ev.get("region_transcripts"):
+                    evidence["region_transcripts"] = previous_ev["region_transcripts"]
+            if status == "budget_paused" or why == "model_changed":
+                stop = (status, why)
+            # Save a durable region inventory with the page before spending the
+            # shared budget on any crops. Queue coordinates, never raster bytes.
+            for region in diagrams:
+                box = region["bbox"]
+                pending = courseware_figures.validate_reply(
+                    None,
                     source_sha256=record["sha256"],
                     page=n,
                     bbox=box,
-                    image_sha256=image_sha,
+                    image_sha256=None,
                     slide_id=slide,
                 )
-                evidence["active_figure_ids"].append(item["figure_id"])
-                item["delivery_status"] = fig_status
-                courseware_figures.write_result(sid, mid, item)
-                if item.get("status") not in {"reviewable", "decorative"}:
-                    evidence["issues"].append("figure_needs_review")
+                pending["delivery_status"] = "pending"
+                courseware_figures.write_result(sid, mid, pending)
+                evidence["active_figure_ids"].append(pending["figure_id"])
+                figure_tasks.append((n, slide, box, combined))
+            if diagrams:
+                evidence["issues"].append("figure_needs_review")
             if why:
                 evidence["issues"].append(why)
             if previous.get("evidence", {}).get(
@@ -792,7 +1078,7 @@ async def run_material(
                     },
                 )
                 counts["failed"] += 1
-    return {
+    result = {
         "material_id": mid,
         "state": "partial"
         if set(counts) - {"success", "cached", "blank", "native", "retained"}
@@ -802,14 +1088,258 @@ async def run_material(
         "page_counts": dict(counts),
     }
 
+    async def process_figure(n, slide, box, combined):
+        nonlocal stop
+        crop = (await asyncio.to_thread(document_visual._pdf_page_png, path, page=n, bbox=box))[0]
+        image_sha = hashlib.sha256(crop).hexdigest()
+        reply = combined.get((tuple(box), image_sha))
+        item = courseware_figures.validate_reply(
+            reply,
+            source_sha256=record["sha256"],
+            page=n,
+            bbox=box,
+            image_sha256=image_sha,
+            slide_id=slide,
+        )
+        if item["status"] == "reviewable" and (
+            item.get("legends")
+            or item["relations"]
+            or item["values"]
+            or (item["kind"] == "photo" and item["objects"])
+        ):
+            fig_status, fig_reason = "page_reading", None
+        elif ref:
+            prompt = courseware_figures.FIGURE_PROMPT
+            for option in (prompt, courseware_figures.LEGACY_FIGURE_PROMPT):
+                key = _digest(
+                    [
+                        record["sha256"],
+                        ref["fingerprint"],
+                        image_sha,
+                        n,
+                        box,
+                        option,
+                        "no-reasoning-v2",
+                    ]
+                )
+                if _cached_reading(_reading_path(key), key) is not None:
+                    prompt = option
+                    break
+            fig_status, reply, fig_reason, _ = await _call(
+                sid,
+                record,
+                ledger,
+                job_id,
+                ref,
+                crop,
+                n,
+                box,
+                prompt,
+                cancel,
+                # The shared workbench owns new crop calls on new uploads. Always
+                # allow this path to recover a previously paid-for exact receipt.
+                allow_send=not shared_figure_review and not stop and permitted(n, box),
+            )
+            if shared_figure_review and fig_status == "pending" and not stop:
+                fig_reason = "queued_for_figure_review"
+            if stop and fig_status == "pending":
+                fig_status, fig_reason = stop
+            item = courseware_figures.validate_reply(
+                reply or None,
+                source_sha256=record["sha256"],
+                page=n,
+                bbox=box,
+                image_sha256=image_sha,
+                slide_id=slide,
+            )
+        else:
+            fig_status, fig_reason = "pending", "model_unavailable"
+        if fig_status == "budget_paused" or fig_reason == "model_changed":
+            stop = (fig_status, fig_reason)
+        if fig_status in {"success", "cached"} and item["status"] == "pending":
+            fig_status, fig_reason = "failed", "incomplete_figure_receipt"
+        if shared_figure_review and ref and fig_status in {"cached", "success", "page_reading"}:
+            item["model_fingerprint"] = ref["fingerprint"]
+        item["delivery_status"] = fig_status
+        item["delivery_reason"] = fig_reason
+        courseware_figures.write_result(sid, mid, item)
+        return fig_status
+
+    async def finish_regions():
+        nonlocal stop
+        region_counts = Counter()
+        result["region_counts"] = {}
+        if (
+            not ref
+            or not any(counts.values())
+            or (scoped_pages is not None and not text_region_targets)
+        ):
+            return
+        allowed = {_region_key(t["page"], t) for t in text_region_targets}
+        try:
+            snapshot = await asyncio.to_thread(courseware_drafts.view, sid, mid)
+        except (ValueError, OSError, RuntimeError, WorkbenchError):
+            logging.getLogger(__name__).warning(
+                "Courseware region inventory unavailable", exc_info=True
+            )
+            result.update(
+                state="partial", reason=result["reason"] or "region_inventory_unavailable"
+            )
+            return
+        persisted = courseware_drafts._state(sid, mid)["pages"]
+        for target in remaining_text_regions(snapshot):
+            n, box = target["page"], target["bbox"]
+            if scoped_pages is not None and _region_key(n, target) not in allowed:
+                continue
+            status, why, digest, text = "failed", "region_evidence_unavailable", None, ""
+            try:
+                pixels = (
+                    await asyncio.to_thread(document_visual._pdf_page_png, path, page=n, bbox=box)
+                )[0]
+                digest = hashlib.sha256(pixels).hexdigest()
+                history = (
+                    persisted.get(str(n), {}).get("evidence", {}).get("region_transcripts", [])
+                )
+                # A historical success with an incomplete evidence chain may be
+                # re-bound offline from the exact cache, never paid for twice.
+                historical_success = any(
+                    isinstance(r, dict) and r.get("text")
+                    and _region_key(n, r) == _region_key(n, target)
+                    and r.get("source_sha256") == record["sha256"]
+                    and r.get("pdf_sha256") == info["pdf_sha256"]
+                    and r.get("slide_id") == target["slide_id"]
+                    and r.get("model_fingerprint") == ref["fingerprint"]
+                    for r in history
+                )
+                prior = next(
+                    (
+                        r
+                        for r in history
+                        if (
+                            _region_key(n, r) == _region_key(n, target)
+                            and r.get("source_sha256") == record["sha256"]
+                            and r.get("pdf_sha256") == info["pdf_sha256"]
+                            and r.get("slide_id") == target["slide_id"]
+                            and r.get("image_sha256") == digest
+                            and r.get("model_fingerprint") == ref["fingerprint"]
+                            and r.get("status") == "unknown_delivery"
+                        )
+                    ),
+                    None,
+                )
+                if prior:
+                    region_counts["unknown_delivery"] += 1
+                    continue
+                status, raw, why, digest = await _call(
+                    sid,
+                    record,
+                    ledger,
+                    job_id,
+                    ref,
+                    pixels,
+                    n,
+                    box,
+                    REGION_TEXT_PROMPT,
+                    cancel,
+                    allow_send=bool(
+                        enabled and not historical_success and not stop and (not legacy or scoped_pages is not None)
+                    ),
+                    scope=[info["pdf_sha256"], target["slide_id"]],
+                )
+                if historical_success and status == "pending":
+                    why = "historical_region_unverified"
+                elif stop and status == "pending":
+                    status, why = stop
+                if status in {"success", "cached"}:
+                    decoded = courseware_receipts.decode_page(raw, structured=False)
+                    text = decoded.transcript
+                    if not text.strip():
+                        status, why = "failed", decoded.issue or "missing_region_transcript"
+                    elif decoded.issue:
+                        status, why = "needs_review", decoded.issue
+                if status == "budget_paused" or why == "model_changed":
+                    stop = (status, why)
+            except (ValueError, OSError, RuntimeError, WorkbenchError):
+                logging.getLogger(__name__).warning(
+                    "Courseware crop unavailable on page %s", n, exc_info=True
+                )
+            entry = {
+                **target,
+                "source_sha256": record["sha256"],
+                "pdf_sha256": info["pdf_sha256"],
+                "image_sha256": digest,
+                "model_fingerprint": ref["fingerprint"],
+                "status": status,
+                "text": text,
+                "reason": why,
+            }
+            try:
+                if status in {"success", "cached", "needs_review"} and not bind_region_pixels(entry, pixels):
+                    status = "failed"
+                    entry.update(status=status, reason="region_receipt_unverified")
+                _store_region_reading(sid, record, entry)
+            except ValueError:
+                result.update(state="partial", reason="source_changed")
+                break
+            except (OSError, RuntimeError, WorkbenchError):
+                logging.getLogger(__name__).warning("Unable to persist crop receipt on page %s", n, exc_info=True)
+                status = "failed"
+                result.update(state="partial", reason="region_receipt_unverified")
+            region_counts[status] += 1
+        result["region_counts"] = dict(region_counts)
+        if set(region_counts) - {"success", "cached"}:
+            result["state"] = "partial"
+            result["reason"] = (stop[1] if stop else None) or result["reason"] or "region_pending"
+
+    async def finish_figures():
+        figure_counts = Counter()
+        for n, slide, box, combined in figure_tasks:
+            try:
+                status = await process_figure(n, slide, box, combined)
+            except (ValueError, OSError, RuntimeError, WorkbenchError) as exc:
+                if str(exc) == "source_changed":
+                    result.update(state="partial", reason="source_changed")
+                    break
+                logging.getLogger(__name__).warning(
+                    "Figure evidence unavailable on page %s", n, exc_info=True
+                )
+                pending = courseware_figures.validate_reply(
+                    None,
+                    source_sha256=record["sha256"],
+                    page=n,
+                    bbox=box,
+                    image_sha256=None,
+                    slide_id=slide,
+                )
+                pending.update(
+                    delivery_status="failed", delivery_reason="region_evidence_unavailable"
+                )
+                courseware_figures.write_result(sid, mid, pending)
+                status = "failed"
+            figure_counts[status] += 1
+        result["figure_counts"] = dict(figure_counts)
+        if set(figure_counts) - {"success", "cached", "page_reading"}:
+            result["state"] = "partial"
+            result["reason"] = (stop[1] if stop else None) or result["reason"] or "figure_pending"
+
+    stages = {"regions": finish_regions, "figures": finish_figures, "result": result}
+    if deferred is None:
+        await finish_deferred([stages])
+    else:
+        deferred.append(stages)
+    return result
+
 
 def record_round(sid, jid, rows, *, update_reading_status=True):
     from deeptutor.subjects import workbench_jobs
 
     counts = Counter()
     for row in rows:
-        counts.update(row.get("page_counts", {}))
-    done = sum(counts[k] for k in ("success", "cached", "blank", "native", "retained"))
+        for key in ("page_counts", "region_counts", "figure_counts"):
+            counts.update(row.get(key, {}))
+    done = sum(
+        counts[k] for k in ("success", "cached", "blank", "native", "retained", "page_reading")
+    )
     total = sum(counts.values())
 
     def mutate(job):
@@ -817,7 +1347,7 @@ def record_round(sid, jid, rows, *, update_reading_status=True):
         if update_reading_status and meta.get("auto_repair", {}).get("enabled"):
             meta["auto_repair"] = {
                 **meta["auto_repair"],
-                "status": "completed" if total and total == done else "completed_partial",
+                "status": "completed" if total and total == done and all(r.get("state") != "partial" for r in rows) else "completed_partial",
                 "target_count": total,
                 "succeeded": done,
                 "failed": counts["failed"],
@@ -885,6 +1415,7 @@ async def recover_upload(sid, job, newer):
     cancel = lambda: workbench_jobs.read_job(sid, jid).get("cancel_requested") or not active()
     try:
         ledger.resume_remaining(budget)
+        deferred = []
         for frozen in job["source_set"]:
             mid = frozen["material_id"]
             if mid not in ids:
@@ -906,6 +1437,8 @@ async def recover_upload(sid, job, newer):
                     job_id=jid,
                     strategy=meta["courseware_strategy"],
                     authorized_model_ref=oldref,
+                    resume_original=True,
+                    deferred=deferred,
                     cancel=cancel,
                 )
             except (WorkbenchError, ValueError, OSError) as exc:
@@ -916,6 +1449,7 @@ async def recover_upload(sid, job, newer):
                     "page_counts": {},
                 }
             rows.append(res)
+        await finish_deferred(deferred)
         record_round(
             sid,
             jid,

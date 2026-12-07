@@ -42,7 +42,8 @@ from deeptutor.subjects.learning import (
 from deeptutor.subjects.workbench_errors import WorkbenchCode, WorkbenchError
 
 SCHEMA_VERSION = 1
-MAX_UNITS = 5_000
+# A single accepted revision can legally contain this many blocks.
+MAX_UNITS = material_text.MAX_BLOCKS
 MAX_CACHE_SUBJECTS = 12
 MAX_RELATIONS_FOR_INDEX = 500
 MAX_CONTEXT_UNITS = 60
@@ -77,10 +78,41 @@ def _valid_subject(subject_id: str) -> None:
         raise store.SubjectNotFoundError(subject_id)
 
 
+def _exam_evidence_revision(subject_id: str, records: list[dict]) -> str:
+    from deeptutor.subjects import exam_rows, material_page_evidence, material_pages
+
+    try:
+        reviews = material_pages.read_state(subject_id).get("materials") or {}
+    except (WorkbenchError, OSError):
+        return "unavailable"
+    stamps = []
+    for record in records:
+        material_id = str(record.get("material_id") or "")
+        if material_id not in reviews or not exam_rows.eligible(record):
+            continue
+        pages = (reviews[material_id] or {}).get("pages") or {}
+        for key, entry in sorted(pages.items()):
+            scope = entry.get("review_scope") or {}
+            page = scope.get("page")
+            if type(page) is not int or page < 1 or scope.get("source_sha256") != record.get("sha256"):
+                continue
+            for kind, root in (
+                ("rows", exam_rows._root(subject_id, record["sha256"])),
+                ("layouts", material_page_evidence._directory(subject_id, record)),
+            ):
+                for path in sorted((root / str(page)).glob("*.json")):
+                    try:
+                        info = path.stat()
+                        stamps.append((material_id, key, kind, path.name, info.st_mtime_ns, info.st_size))
+                    except FileNotFoundError:
+                        continue
+    return _digest(stamps)
+
+
 def current_revisions(subject_id: str) -> dict[str, str]:
     """Cheap generation inputs; no material content is hashed here."""
     _valid_subject(subject_id)
-    _rows, catalog_revision, _legacy = material_catalog.effective_materials(subject_id)
+    records, catalog_revision, _legacy = material_catalog.effective_materials(subject_id)
     text_state = material_text.read_state(subject_id)
     concept_state = concepts.read_state(subject_id)
     tree = course_tree.read_tree(subject_id)
@@ -105,6 +137,7 @@ def current_revisions(subject_id: str) -> dict[str, str]:
         "course": str(tree.get("revision") or ""),
         "semantics": semantics_revision,
         "index_publications": index_publications.read_state(subject_id)['revision'],
+        "exam_evidence": _exam_evidence_revision(subject_id, records),
     }
 
 
@@ -134,8 +167,14 @@ def _block_quality(projection: Mapping[str, Any], block: Mapping[str, Any],
     review = unit.get("review_state", "unreviewed")
     validity = unit.get("validity", "unavailable")
     processing = unit.get("processing", "pending")
-    eligible = contracts.is_fact_eligible(unit)
-    status = {"pass": "complete", "warning": "warning", "error": "needs_review"}.get(risk, "unknown")
+    eligible = bool(contracts.is_fact_eligible(unit) or block.get("mapping") == "quality_region")
+    from deeptutor.subjects import exam_rows
+    if exam_rows.pending_block(block):
+        eligible = False
+        review = "unreviewed"
+        status = "needs_review"
+    else:
+        status = {"pass": "complete", "warning": "warning", "error": "needs_review"}.get(risk, "unknown")
     coverage = None
     raw_coverage = projection.get("coverage")
     if isinstance(raw_coverage, Mapping):
@@ -390,8 +429,10 @@ def build_snapshot(subject_id: str, *, include_risk: bool = False) -> dict[str, 
                     parent = tree_nodes[parent].get("parent_id")
             block_nodes = sorted(expanded_nodes)
             quality = _block_quality(projection, block, physical)
-            from deeptutor.subjects import courseware_publication
-            pending_reading = courseware_publication.guarded(block)
+            from deeptutor.subjects import courseware_publication, exam_rows
+            pending_reading = bool(
+                courseware_publication.guarded(block) or exam_rows.pending_block(block)
+            )
             if pending_reading:
                 quality.update(fact_eligible=False, review_state="unreviewed")
             if not quality["fact_eligible"] and not include_risk and not pending_reading:
@@ -415,6 +456,10 @@ def build_snapshot(subject_id: str, *, include_risk: bool = False) -> dict[str, 
                     "search_text": search_text,
                     "kind": _kind(text),
                     "semantic_pending": pending_reading,
+                    "exam_pending": exam_rows.pending_block(block),
+                    "exam_role": exam_rows.block_role(block) if exam_rows.confirmed_block(block) else None,
+                    "exam_answer_eligible": exam_rows.answer_capable_block(block),
+                    "pending_precision": "page" if exam_rows.pending_block(block) else None,
                     "page": block.get("page"),
                     "slide": block.get("slide"),
                     "section": block.get("section"),

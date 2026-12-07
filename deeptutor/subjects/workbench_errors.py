@@ -45,6 +45,7 @@ class WorkbenchCode(str, Enum):
     PROVIDER_AUTH = "provider_auth"
     BUDGET_EXHAUSTED = "budget_exhausted"
     QUALITY_REVIEW_REQUIRED = "quality_review_required"
+    FORMULA_REVIEW_REQUIRED = "formula_review_required"
     # SUB-FIX1-B: stable, actionable categories. The public error shape stays
     # exactly code/message/retryable; these names drive the UI action mapping.
     EMBEDDING_CONFIG = "embedding_config"
@@ -126,6 +127,7 @@ SPECS: dict[WorkbenchCode, WorkbenchErrorSpec] = {
     WorkbenchCode.PROVIDER_AUTH: WorkbenchErrorSpec(503, False, "模型服务鉴权失败，请检查当前模型配置。"),
     WorkbenchCode.BUDGET_EXHAUSTED: WorkbenchErrorSpec(422, False, "本次任务的有界调用或输出预算已耗尽，请缩小范围后继续。"),
     WorkbenchCode.QUALITY_REVIEW_REQUIRED: WorkbenchErrorSpec(409, False, "PDF 页面存在乱码或缺失文本，需显式确认后才能继续学习提取。"),
+    WorkbenchCode.FORMULA_REVIEW_REQUIRED: WorkbenchErrorSpec(409, False, "该教材仍是草稿，请在教材核对页面确认后发布。"),
     WorkbenchCode.EMBEDDING_CONFIG: WorkbenchErrorSpec(503, False, "嵌入端点、模型或协议不匹配，请检查嵌入设置。"),
     WorkbenchCode.EMBEDDING_AUTH: WorkbenchErrorSpec(503, False, "嵌入服务鉴权失败，请检查当前服务的密钥。"),
     WorkbenchCode.RATE_LIMITED: WorkbenchErrorSpec(429, True, "索引服务被限流，请稍后重试。"),
@@ -261,17 +263,26 @@ class WorkbenchError(Exception):
 
     def public(self) -> dict[str, Any]:
         message = self.spec.message
-        if self.code in {
-            WorkbenchCode.INVALID_INPUT,
-            WorkbenchCode.DOCUMENT_ALIGNMENT_INVALID,
-            WorkbenchCode.DOCUMENT_PAIR_PROJECT_CONFLICT,
-            WorkbenchCode.DOCUMENT_PAIR_CONFLICT,
-            WorkbenchCode.DOCUMENT_FUSION_NOT_READY,
-            WorkbenchCode.DOCUMENT_FUSION_INVALID,
-            WorkbenchCode.DOCUMENT_FUSION_KB_UNAVAILABLE,
-            WorkbenchCode.DOCUMENT_QUALITY_GAP,
-            WorkbenchCode.DOCUMENT_QUALITY_PLAN_INVALID,
-        } and self.detail:
+        if (
+            self.code in {
+                WorkbenchCode.INVALID_INPUT,
+                WorkbenchCode.DOCUMENT_ALIGNMENT_INVALID,
+                WorkbenchCode.DOCUMENT_PAIR_PROJECT_CONFLICT,
+                WorkbenchCode.DOCUMENT_PAIR_CONFLICT,
+                WorkbenchCode.DOCUMENT_FUSION_NOT_READY,
+                WorkbenchCode.DOCUMENT_FUSION_INVALID,
+                WorkbenchCode.DOCUMENT_FUSION_KB_UNAVAILABLE,
+                WorkbenchCode.DOCUMENT_QUALITY_GAP,
+                WorkbenchCode.DOCUMENT_QUALITY_PLAN_INVALID,
+            }
+            # A whole-page exam action must name the rows it refused to
+            # rebind.  Keep this exception narrow: ordinary revision conflicts
+            # still expose only the fixed message.
+            or (self.code == WorkbenchCode.REVISION_CONFLICT
+                and (self.detail.startswith("整页操作无法安全保留")
+                 or self.detail.startswith("本页仍有")
+                 or self.detail.startswith("整页候选仍混入")))
+        ) and self.detail:
             message = _single_line(self.detail)[:240] or message
         return {
             "detail": message,

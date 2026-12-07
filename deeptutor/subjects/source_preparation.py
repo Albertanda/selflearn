@@ -18,6 +18,8 @@ this module only performs one bounded material at a time.
 
 from __future__ import annotations
 
+from . import exam_rows
+
 import asyncio
 import logging
 from pathlib import Path
@@ -307,6 +309,8 @@ async def _prepare_one(
             )
 
         artifact = source_ocr.load_ocr_artifact_for_path(path)
+        if artifact and exam_rows.eligible(record):
+            source_ocr.restore_exam_rows(subject_id, record["sha256"], 1, artifact)
         if artifact is None or artifact.get("status") == "partial":
             try:
                 artifact = await asyncio.wait_for(
@@ -314,6 +318,7 @@ async def _prepare_one(
                         path,
                         source_file=str(record.get("filename") or path.name),
                         material_id=str(record.get("material_id") or ""),
+                        **({"exam_subject": subject_id} if exam_rows.eligible(record) else {}),
                         cancel=cancel,
                     ),
                     timeout=PREPARE_TIMEOUT_SECONDS,
@@ -498,12 +503,11 @@ async def prepare_materials(
                 continue
             ocr_budget += source_ocr.OCR_MAX_TOKENS
         if Path(str(record.get("filename") or "")).suffix.lower() == ".pptx":
-            from deeptutor.services.parsing import pptx_formula_objects
-            if pptx_formula_objects.objects_for_material(subject_id, record) is None:
-                try:
-                    await asyncio.to_thread(pptx_formula_objects.write_material_objects, subject_id, record)
-                except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-                    logger.warning("Could not inventory PPTX formulas for %s", record.get("material_id"))
+            from deeptutor.services.parsing.formula_catalog_upgrade import prepare_material_catalog
+            try:
+                await asyncio.to_thread(prepare_material_catalog, subject_id, record)
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+                logger.warning("Could not inventory PPTX formulas for %s", record.get("material_id"))
         row = await _prepare_one(subject_id, record, cancel=cancel, operation=operation)
         rows.append(row)
         if on_progress is not None:
@@ -912,7 +916,9 @@ async def run_page_reprocess_job(subject_id: str, job_id: str) -> None:
             if _cancel():
                 results.append({"page": page, "status": "unprocessed", "reason": "cancelled"})
                 continue
-            cache_identity = source_ocr.page_cache_identity(ocr_identity, metadata["expected_source_sha"], page)
+            exam = exam_rows.eligible(record)
+            identity = f"{ocr_identity}:{exam_rows.VERSION}" if exam else ocr_identity
+            cache_identity = source_ocr.page_cache_identity(identity, metadata["expected_source_sha"], page)
             cached = None
             if not metadata.get("force") and not _is_image(record):
                 cached = next(
@@ -926,6 +932,8 @@ async def run_page_reprocess_job(subject_id: str, job_id: str) -> None:
                     None,
                 )
             if cached is not None:
+                if exam:
+                    source_ocr.restore_exam_rows(subject_id, record["sha256"], page, cached)
                 result = {
                     "page": page, "status": "success", "quality": "needs_review",
                     "artifact_sha256": str(cached.get("artifact_sha256") or ""),
@@ -961,12 +969,14 @@ async def run_page_reprocess_job(subject_id: str, job_id: str) -> None:
                         operation = asyncio.create_task(source_ocr.ensure_ocr_artifact(
                             path, source_file=str(record.get("filename") or path.name),
                             material_id=material_id, cancel=_cancel, force=bool(metadata.get("force")),
+                            **({"exam_subject": subject_id} if exam else {}),
                             max_tokens=int(metadata["budget"]["max_single_output"])))
                     else:
                         operation = asyncio.create_task(source_ocr.ensure_pdf_page_ocr(
                             path, page - 1, source_file=str(record.get("filename") or path.name),
                             material_id=None if candidate_only else material_id, cancel=_cancel, force=bool(metadata.get("force")),
-                            cache_identity=cache_identity, max_tokens=int(metadata["budget"]["max_single_output"])))
+                            cache_identity=cache_identity, max_tokens=int(metadata["budget"]["max_single_output"]),
+                            **({"exam_subject": subject_id} if exam else {})))
                     try:
                         artifact = await asyncio.shield(operation)
                     except asyncio.CancelledError:

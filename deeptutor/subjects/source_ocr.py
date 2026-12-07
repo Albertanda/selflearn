@@ -21,6 +21,8 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import hashlib
+import base64
+from contextvars import ContextVar
 import json
 import logging
 import os
@@ -31,6 +33,9 @@ import tempfile
 from typing import Any
 
 from deeptutor.services.parsing import cache as parse_cache
+from . import exam_rows
+
+_EXAM_PROTOCOL = ContextVar("subject_exam_protocol", default=False)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +75,8 @@ class OcrResult:
     quality: str = "unavailable"
     usage: dict | None = None
     model: str | None = None
+    image_sha256: str | None = None
+    exam_evidence: dict | None = None
 
 
 def _cache_root() -> Path:
@@ -204,6 +211,7 @@ def load_ocr_artifact_directory(
         "status": str(manifest["status"]),
         "quality": str(manifest.get("quality") or "needs_review"),
         "text": markdown,
+        "_exam_evidence": manifest.get("exam_evidence"),
         "retrieval_text": markdown,
         "blocks": blocks,
         "source_sha256": full_sha,
@@ -348,6 +356,7 @@ def _load_pdf_page_artifact(source: Path, directory: Path, *, full_sha: str) -> 
         "reason": str(manifest.get("reason") or "") or None,
         "material_id": manifest.get("material_id"),
         "cache_identity": str(manifest.get("cache_identity") or ""),
+        "_exam_evidence": manifest.get("exam_evidence"),
         "model": str(manifest.get("model") or "") or None,
         "cache_reused": False,
         "usage": manifest.get("usage"),
@@ -399,6 +408,7 @@ def _write_page_artifact(
         )
         manifest = {
             "engine": "pdf_page_ocr",
+            **({"exam_evidence": result.exam_evidence} if result.exam_evidence else {}),
             "signature": PDF_PAGE_OCR_SIGNATURE,
             "strategy": PDF_PAGE_OCR_STRATEGY,
             "source_hash": parse_cache.source_hash_from_path(source_path),
@@ -471,6 +481,7 @@ async def ensure_pdf_page_ocr(
     force: bool = False,
     cache_identity: str | None = None,
     max_tokens: int | None = None,
+    exam_subject: str | None = None,
 ) -> dict | None:
     """One bounded page render + vision OCR; output always stays needs_review."""
     source = Path(path)
@@ -489,6 +500,8 @@ async def ensure_pdf_page_ocr(
                 not cache_identity or existing["cache_identity"] == cache_identity
             ):
                 existing["cache_reused"] = True
+                if exam_subject:
+                    restore_exam_rows(exam_subject, full_sha, page_index + 1, existing)
                 return existing
     temp_root = _cache_root() / ".page-render"
     temp_root.mkdir(parents=True, exist_ok=True)
@@ -496,7 +509,7 @@ async def ensure_pdf_page_ocr(
     image_path = temp_dir / f"page-{page_index + 1:04d}.png"
     try:
         await asyncio.to_thread(_render_pdf_page, source, page_index, image_path)
-        result = await transcribe_image(
+        result = await _transcribe_for_subject(exam_subject,
             image_path, source_file=f"{source_file} page {page_index + 1}",
             **({"max_tokens": max_tokens} if max_tokens is not None else {}),
         )
@@ -517,6 +530,8 @@ async def ensure_pdf_page_ocr(
         shutil.rmtree(temp_dir, ignore_errors=True)
     if (cancel is not None and cancel()) or await asyncio.to_thread(_sha, source) != full_sha:
         return None
+    if exam_subject:
+        result = _exam_transcript(exam_subject, full_sha, page_index + 1, result)
     if result.status not in ("complete", "needs_review", "partial") or not result.text.strip():
         return {
             "status": "unsupported",
@@ -536,7 +551,7 @@ async def ensure_pdf_page_ocr(
         result.text,
         result.reason,
         "partial" if result.status == "partial" else "needs_review",
-        usage=result.usage, model=result.model,
+        usage=result.usage, model=result.model, exam_evidence=result.exam_evidence,
     )
     source_hash = await asyncio.to_thread(_source_hash, source)
     parent = _pdf_page_artifact_dirs(source_hash, page_index)
@@ -553,6 +568,48 @@ async def ensure_pdf_page_ocr(
         cache_identity=cache_identity,
     )
 
+
+
+def _exam_transcript(subject_id, source_sha, page, result):
+    if not result.image_sha256 and not result.text.lstrip().startswith(("{", chr(96) * 3, "~~~")):
+        # Legacy OCR adapters return ordinary text, without a structured or attributable row receipt.
+        return result
+    if result.status not in {"complete", "needs_review"} or not result.text:
+        return OcrResult("unsupported", reason=result.reason or "incomplete_exam_response", usage=result.usage)
+    try:
+        rows = exam_rows.record_reply(subject_id, source_sha256=source_sha, page=page, raw=result.text,
+                                     image_sha256=result.image_sha256, model_identity=result.model)
+    except (ValueError, OSError):
+        return OcrResult("unsupported", reason="exam_rows_unreadable", usage=result.usage)
+    text = "\n\n".join(exam_rows.labelled(row) for row in rows)
+    evidence = {"raw": result.text, "source_sha256": source_sha, "image_sha256": result.image_sha256,
+                "model_identity": result.model, "page": page}
+    return OcrResult("needs_review", text, quality="needs_review", usage=result.usage, model=result.model,
+                     exam_evidence=evidence)
+
+
+def restore_exam_rows(subject_id, source_sha, page, artifact):
+    """Reattach a verified cache entry when an identical file is uploaded to another subject."""
+    evidence = (artifact or {}).get("_exam_evidence")
+    if (not isinstance(evidence, dict) or evidence.get("source_sha256") != source_sha or evidence.get("page") != page
+            or artifact.get("source_sha256") != source_sha):
+        return
+    try:
+        rows = exam_rows.decode_reply(evidence["raw"], source_sha256=source_sha, page=page)
+        text = "\n\n".join(exam_rows.labelled(row) for row in rows)
+        header = f"【PDF第{page}页派生OCR，需人工核对】" if "page_idx" in artifact else "【派生OCR，需人工核对】"
+        if text and artifact.get("text", "").strip() == (header + "\n" + text).strip():
+            exam_rows.record_reply(subject_id, **evidence)
+    except (ValueError, KeyError, TypeError):
+        return
+
+
+async def _transcribe_for_subject(exam_subject, path, **kwargs):
+    token = _EXAM_PROTOCOL.set(bool(exam_subject))
+    try:
+        return await transcribe_image(path, **kwargs)
+    finally:
+        _EXAM_PROTOCOL.reset(token)
 
 
 async def transcribe_image(path: str | Path, *, source_file: str, max_tokens: int | None = None) -> OcrResult:
@@ -588,21 +645,24 @@ async def transcribe_image(path: str | Path, *, source_file: str, max_tokens: in
     if not candidates:
         return OcrResult(status="unsupported", reason="vision_unavailable")
     payload = image_payload(inspection)
+    exam = _EXAM_PROTOCOL.get()
+    instruction = "Transcribe these rows." if exam else OCR_PROMPT
+    system = exam_rows.prompt() if exam else OCR_SYSTEM_PROMPT
     usage = None
     last_reason = FAILURE_PROVIDER
     for _label, config in candidates[:1]:
         try:
             meter = current_request_meter()
             accounting = meter.attempt(
-                {"model": getattr(config, "model", ""), "prompt": OCR_PROMPT,
-                 "system": OCR_SYSTEM_PROMPT, "image": payload["base64"]},
+                {"model": getattr(config, "model", ""), "prompt": instruction,
+                 "system": system, "image": payload["base64"]},
                 kind="ocr", output_tokens=output_limit
             ) if meter is not None else nullcontext()
             with accounting as attempt:
                 response = await asyncio.wait_for(
                     factory.complete_response(
-                        prompt=OCR_PROMPT,
-                        system_prompt=OCR_SYSTEM_PROMPT,
+                        prompt=instruction,
+                        system_prompt=system,
                         model=getattr(config, "model", None),
                         api_key=str(getattr(config, "api_key", "") or ""),
                         base_url=getattr(config, "base_url", None),
@@ -634,6 +694,8 @@ async def transcribe_image(path: str | Path, *, source_file: str, max_tokens: in
             last_reason = "empty"
             continue
         if len(text) > MAX_OCR_CHARS:
+            if exam:
+                return OcrResult("unsupported", reason="output_truncated", usage=usage)
             return OcrResult(
                 status="partial",
                 text=text[:MAX_OCR_CHARS],
@@ -647,6 +709,7 @@ async def transcribe_image(path: str | Path, *, source_file: str, max_tokens: in
             text=text,
             quality="needs_review" if uncertain else "complete",
             usage=usage, model=str(getattr(config,"model","") or "") or None,
+            image_sha256=hashlib.sha256(base64.b64decode(payload["base64"])).hexdigest() if exam else None,
         )
     return OcrResult(status="unsupported", reason=last_reason, usage=usage)
 
@@ -681,6 +744,7 @@ def _write_artifact(
         )
         manifest = {
             "engine": "source_ocr",
+            **({"exam_evidence": result.exam_evidence} if result.exam_evidence else {}),
             "signature": OCR_SIGNATURE,
             "strategy": OCR_STRATEGY,
             "source_hash": parse_cache.source_hash_from_path(source_path),
@@ -719,19 +783,24 @@ async def ensure_ocr_artifact(
     force: bool = False,
     cancel=None,
     max_tokens: int | None = None,
+    exam_subject: str | None = None,
 ) -> dict | None:
     """Create or reuse one versioned OCR artifact. Callers own the write intent."""
     source = Path(path)
     existing = None if force else load_ocr_artifact_for_path(source)
     if existing is not None and existing.get("status") != "partial":
+        if exam_subject:
+            restore_exam_rows(exam_subject, existing["source_sha256"], 1, existing)
         return existing
     try:
         full_sha = await asyncio.to_thread(_sha, source)
     except OSError:
         return None
-    result = await transcribe_image(source, source_file=source_file, **({"max_tokens": max_tokens} if max_tokens is not None else {}))
+    result = await _transcribe_for_subject(exam_subject, source, source_file=source_file, **({"max_tokens": max_tokens} if max_tokens is not None else {}))
     if (cancel is not None and cancel()) or await asyncio.to_thread(_sha, source) != full_sha:
         return None
+    if exam_subject:
+        result = _exam_transcript(exam_subject, full_sha, 1, result)
     if result.status not in ("complete", "needs_review", "partial") or not result.text.strip():
         # Keep the stable reason for the preparation coverage row; never write
         # an empty artifact or turn a truncation into "complete".

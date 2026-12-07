@@ -2,7 +2,7 @@
 
 import {useEffect, useState} from "react";
 import {useTranslation} from "react-i18next";
-import type {CoursewareFigure} from "./CoursewareFigures";
+import {relationText, structureConflict, type CoursewareFigure} from "./CoursewareFigures";
 import type {PageDetails} from "@/lib/courseware-preview";
 import type {SubjectWorkbenchClient} from "@/lib/subject-workbench";
 
@@ -24,7 +24,8 @@ export default function FigureRelations({figure, decisions, locked, onView, onDe
         basis==="printed"?(zh?"原件明确标注":"Printed in source"):
         basis==="native_structure"?(zh?"原生连接已验证":"Verified source connector"):(zh?"视觉推测，待核对":"Visual interpretation, unverified");
       return <div key={i} className="mt-2 space-y-1 border-t pt-2">
-        <p><strong>{label}</strong> · {reading?.text || relation.description}</p>
+        <p><strong>{label}</strong> · {(structureConflict(figure,relation.from)||structureConflict(figure,relation.to)) &&
+          (zh?"模型读法与原生结构有冲突，待核 · ":"Model conflicts with the native structure · ")}{relationText(figure,relation,reading?.text)}</p>
         <div className="flex flex-wrap gap-3">
           <button type="button" className="underline" onClick={onView}>{zh?"对照原图":"View source"}</button>
           <button type="button" disabled={locked} className="underline" onClick={()=>onDecide(i)}>{zh?"确认原读法":"Confirm original reading"}</button>

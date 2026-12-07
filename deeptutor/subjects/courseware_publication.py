@@ -85,17 +85,98 @@ def _spans(text, issue):
     return []
 
 
+def _region_spans(page, region):
+    text = page["text"]
+    context = region.get("context") or ""
+    region_text = context if isinstance(context, str) else ""
+    if region_text and len(_occurrences(text, region_text)) == 1:
+        return _occurrences(text, region_text)
+    if " … " in region_text:
+        anchors = [_occurrences(text, part) for part in region_text.split(" … ") if part]
+        located = [spans[0] for spans in anchors if len(spans) == 1]
+        if located:
+            return located
+    box = region.get("bbox")
+    if box:
+        spans = []
+        for part in page.get("reading_regions", []):
+            other = part.get("bbox")
+            if (other and box[0] < other[2] and other[0] < box[2]
+                    and box[1] < other[3] and other[1] < box[3]):
+                spans.extend(_occurrences(text, part.get("text")))
+        if spans:
+            return spans
+    # A missing condition without a unique location can qualify any answer on this page.
+    return [(0, len(text))] if text and region.get("kind") in {"condition", "definition", "instruction"} else []
+
+
 def page_parts(page, filename, *, block_ids=None):
     """Split at paragraph boundaries; exact source text stays in the immutable sidecar."""
     text = page["text"]
     issues = page.get("semantic_issues", [])
+    withheld = [i for i in issues if i.get("quarantine") and i["status"] == "pending"]
+    if withheld:
+        # Even an explicitly selected raw reading is not evidence for an unlocated list.
+        # Keep its immutable spans in the sidecar. Search receives only the source pointer.
+        ranges = set()
+        for issue in withheld:
+            if issue.get("withheld"):
+                continue
+            start, end = issue.get("start"), issue.get("end")
+            if (isinstance(start, int) and isinstance(end, int)
+                    and 0 <= start < end <= len(text) and text[start:end] == issue["reading"]):
+                ranges.add((start,end))
+            else:
+                # First protect every exact occurrence when coordinates are no longer unique.
+                ranges.update(_occurrences(text, issue["reading"]))
+        for start,end in sorted(ranges,reverse=True):
+            # Keep codepoint offsets valid for other issues on this page.
+            text = text[:start] + re.sub(r"[^\n]", " ", text[start:end]) + text[end:]
+        safe_page = dict(page, text=text, semantic_issues=[i for i in issues if i not in withheld])
+        parts = page_parts(safe_page, filename, block_ids=block_ids) if text.strip() else []
+        index = len(parts)
+        parts.append((f"【待核对】{filename} 第 {page['page']} 页。部分名称尚未在原图中定位，"
+                      "请打开原页与原始照录核对。", True))
+        if block_ids is not None:
+            for issue in withheld:
+                block_ids.setdefault(issue["issue_id"], []).append(f"courseware_{page['page']}_{index}")
+        return parts
     pending = [i for i in issues if i["status"] == "pending"]
     settled = [i for i in issues if i["status"] != "pending"]
+    region_spans = {}
+    for region in page.get("coverage_regions", []):
+        key = region["region_id"]
+        label = region.get("expected", "")
+        reasons = {"missing_required_region": "此段原文尚未能对应到当前正文。",
+                   "overlapping_regions": "原件中的内容重叠，请对照该处的文字和公式。",
+                   "embedded_content": "嵌入的图文尚未还原。", "formula_not_decoded": "此处公式尚未完整还原。",
+                   "mixed_layout": "图文混排，阅读顺序待核。", "column_order_unverified": "分栏顺序待核。",
+                   "position_unverified": "原页中的位置待核。", "damaged_text_layer": "文字层存在缺字。"}
+        issue = {"issue_id": key, "bbox": region.get("bbox"), "coverage_gap": True,
+                 "reason": reasons.get(region.get("reason"), "请核对原页的这处缺漏。"),
+                 "reading": region.get("crop_text") or label,
+                 "reading_source": "裁区照录，待核" if region.get("crop_text") else "原件文字线索"}
+        if region.get("context") and region["context"] != label:
+            issue["reason"] += " 邻近原文：" + str(region["context"])
+        if region.get("source"):
+            issue["evidence"] = [{"source": "原件" if region["source"] == "original" else region["source"]}]
+        region_spans[key] = _region_spans(page, region)
+        pending.append(issue)
 
     def bind(items, index):
         if block_ids is not None:
             for item in items:
                 block_ids.setdefault(item["issue_id"], []).append(f"courseware_{page['page']}_{index}")
+
+    ambiguous = page.get("receipt_ambiguity")
+    if ambiguous:
+        # A JSON example can contain arbitrary blank lines. Keep the complete
+        # candidate and its source warning in one guarded unit for both indices.
+        bind([ambiguous, *pending, *settled], 0)
+        label = location(filename, page["page"], ambiguous)
+        note = f"【待核对】{label}。这段 JSON 可能是课件中的代码示例，也可能是图像识别只返回了图解。请对照原页。"
+        notes = [note, *(_note(i, filename, page["page"]) for i in pending), text]
+        return [("\n".join(notes), True)]
 
     if not pending:
         if text:
@@ -104,7 +185,7 @@ def page_parts(page, filename, *, block_ids=None):
         if page.get("status") == "blank" or not page.get("issues"):
             return []
         return [(_note({"reason": "此页尚无可靠正文。"}, filename, page["page"]), True)]
-    spans = [_spans(text, issue) for issue in pending]
+    spans = [region_spans[i["issue_id"]] if i.get("coverage_gap") else _spans(text, i) for i in pending]
     paragraphs = list(re.finditer(r"\S[\s\S]*?(?=\n\s*\n|\Z)", text))
     parts = []
     attached = set()
@@ -118,7 +199,11 @@ def page_parts(page, filename, *, block_ids=None):
             if any(start < para.end() and para.start() < end for start, end in ranges):
                 matches.append(i)
         if matches:
-            if len(matches) == 1 and len(para.group()) < 1200:
+            if any(pending[i].get("coverage_gap") for i in matches):
+                bind([pending[i] for i in matches], len(parts))
+                notes = [_note(pending[i], filename, page["page"]) for i in matches]
+                parts.append(("\n".join(notes) + "\n待核对的原段：" + para.group(), True))
+            elif len(matches) == 1 and len(para.group()) < 1200:
                 bind([pending[matches[0]]], len(parts))
                 note = _note(pending[matches[0]], filename, page["page"])
                 parts.append((note + "\n待核对的原段：" + para.group(), True))

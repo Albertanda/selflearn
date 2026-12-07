@@ -33,6 +33,7 @@ from deeptutor.subjects import (
     store,
     subject_operations,
 )
+from deeptutor.subjects import text_revision_segments
 from deeptutor.subjects.workbench_contracts import MATERIAL_ID_RE, require_uuid4, utc_now
 from deeptutor.subjects.workbench_errors import WorkbenchCode, WorkbenchError
 from deeptutor.subjects.workbench_transactions import rollback_files
@@ -190,11 +191,16 @@ def _auto_block(row: Mapping[str, Any]) -> dict:
     if not block_id:
         block_id = f"blk_{hashlib.sha256(_canonical(row).encode()).hexdigest()[:16]}"
     char_range = _safe_range(row.get("char_range"))
+    mapping = str(row.get("mapping") or "exact")
+    if mapping not in MAPPINGS:
+        mapping = "exact"
+    source_block_id = str(row.get("source_block_id") or "") or block_id
+    source_range = _safe_range(row.get("source_range")) or char_range
     return {
         "id": block_id,
         "text": str(row.get("text") or ""),
-        "source_block_id": block_id,
-        "source_range": char_range,
+        "source_block_id": source_block_id,
+        "source_range": source_range,
         "page": _safe_page(row.get("page")),
         "slide": _safe_page(row.get("slide")),
         "section": row.get("section") if isinstance(row.get("section"), str) else None,
@@ -202,7 +208,7 @@ def _auto_block(row: Mapping[str, Any]) -> dict:
         "char_range": char_range,
         "quality_status": str(row.get("quality_status") or "")[:64],
         "quality_reason": str(row.get("quality_reason") or "")[:256],
-        "mapping": "exact",
+        "mapping": mapping,
     }
 
 
@@ -304,7 +310,11 @@ def _validate_revision(payload: Any, *, material_id: str | None = None) -> dict:
     def corrupt(detail: str) -> Exception:
         return json_store.corrupt_error("material_text_revisions", detail)
 
-    if not isinstance(payload, dict) or set(payload) != _REVISION_KEYS:
+    if not isinstance(payload, dict) or set(payload) not in (
+        _REVISION_KEYS, _REVISION_KEYS | {"server_assembly"},
+        _REVISION_KEYS | {"formula_review_revision"},
+        _REVISION_KEYS | {"server_assembly", "formula_review_revision"},
+    ):
         raise corrupt("正文版本字段非法")
     if payload.get("schema_version") != SCHEMA_VERSION:
         raise corrupt("正文版本号不受支持")
@@ -344,9 +354,17 @@ def _validate_revision(payload: Any, *, material_id: str | None = None) -> dict:
         seen.add(block["id"])
         total += len(block["text"])
         out.append(block)
-    limit = MAX_COURSEWARE_CODEPOINTS if parser == COURSEWARE_PUBLICATION_SIGNATURE else MAX_CODEPOINTS
+    if "server_assembly" in payload and payload["server_assembly"] not in {"teaching_figure_patch_v1", "textbook_segments_v1"}:
+        raise corrupt("正文版本的图解修改来源非法")
+    server_assembled = parser == COURSEWARE_PUBLICATION_SIGNATURE or "server_assembly" in payload
+    limit = MAX_COURSEWARE_CODEPOINTS if server_assembled else MAX_CODEPOINTS
     if total > limit:
         raise corrupt("正文版本超过字符上限")
+    formula_review_revision = payload.get("formula_review_revision")
+    if formula_review_revision is not None and (
+        not isinstance(formula_review_revision, str) or not formula_review_revision
+    ):
+        raise corrupt("正文版本公式复核摘要非法")
     content_sha = payload.get("content_sha256")
     if not isinstance(content_sha, str) or content_sha != _revision_content(out):
         raise corrupt("正文版本内容摘要不一致")
@@ -435,7 +453,8 @@ def read_revision(subject_id: str, material_id: str, text_revision: str) -> dict
             WorkbenchCode.STORAGE_ERROR, detail="text revision missing"
         )
     result = _validate_revision(
-        json_store._strict_loads(text, source=path), material_id=material_id
+        text_revision_segments.expand(path, json_store._strict_loads(text, source=path), max_blocks=MAX_BLOCKS,
+            max_characters=MAX_COURSEWARE_CODEPOINTS), material_id=material_id
     )
     if result["text_revision"] != text_revision:
         raise json_store.corrupt_error("material_text_revisions", "正文版本与请求身份不一致")
@@ -495,13 +514,41 @@ def _auto_text(
     ):
         raise WorkbenchError(WorkbenchCode.SOURCE_CHANGED)
     artifact = str(projection.get("artifact_sha256") or "")
-    if projection.get("status") == "available" and artifact:
+    blocks = [_auto_block(row) for row in projection.get("blocks") or []]
+    selection = {}
+    if projection.get("status") == "available":
+        from deeptutor.subjects import document_block_selection
+        selection = document_block_selection.select(subject_id, source_record, projection)
+    if selection:
+        replacement = {
+            page: [_auto_block(row) for row in item.get("blocks") or []]
+            for page, item in selection.items()
+        }
+        ordered = []
+        emitted = set()
+        for row in blocks:
+            page = row.get("page")
+            if page in replacement:
+                if page not in emitted:
+                    ordered.extend(replacement[page])
+                    emitted.add(page)
+                continue
+            ordered.append(row)
+        for page in sorted(set(replacement) - emitted):
+            ordered.extend(replacement[page])
+        blocks = ordered
+    if projection.get("status") == "available" and selection:
+        text_revision = "auto_" + _digest(
+            "auto-selected-v1",
+            {"artifact": artifact, "blocks": blocks,
+             "selection": {page: item.get("revision") for page, item in selection.items()}},
+        )[:24]
+    elif projection.get("status") == "available" and artifact:
         text_revision = f"auto_{artifact[:24]}"
     elif projection.get("status") == "available":
         text_revision = "auto_" + _digest("auto", projection.get("blocks") or [])[:24]
     else:
         text_revision = "unavailable"
-    blocks = [_auto_block(row) for row in projection.get("blocks") or []]
     selection_status = str(projection.get("status") or "unavailable")
     status = (
         "available"
@@ -586,10 +633,9 @@ def _signature(
     quality_signature: str,
     blocks: Sequence[Mapping[str, Any]],
     via_material_id: str | None,
+    formula_review_revision: str | None = None,
 ) -> str:
-    return _digest(
-        "effective-material-text-v1",
-        {
+    payload = {
             "material_id": identity_id,
             "material_revision": material_revision,
             "source_sha256": source_sha256,
@@ -613,8 +659,10 @@ def _signature(
                 for row in blocks
             ],
             "via_material_id": via_material_id,
-        },
-    )
+        }
+    if formula_review_revision:
+        payload["formula_review_revision"] = formula_review_revision
+    return _digest("effective-material-text-v1", payload)
 
 
 def _editable(record: Mapping[str, Any]) -> bool:
@@ -663,6 +711,7 @@ def resolve_material_text(
     auto = _auto_text(subject_id, source_record, via=bool(via))
     state = read_state(subject_id)
     pointer = state["materials"].get(str(record["material_id"]))
+    formal_published = bool(pointer is not None and _pointer_matches(pointer, record))
     stale_user_revision = False
     stale_text_revision = None
     if pointer is not None:
@@ -738,6 +787,8 @@ def resolve_material_text(
         quality_signature=str(auto.get("quality_signature") or ""),
         blocks=blocks,
         via_material_id=str(via.get("material_id") or "") if via else None,
+        formula_review_revision=(revision.get("formula_review_revision")
+                                 if pointer is not None and matches and not via else None),
     )
     edit_available = bool(status == "available" and _editable(record) and not via)
     if via:
@@ -765,6 +816,10 @@ def resolve_material_text(
         "status": status,
         "text_revision": text_revision,
         "effective_text_signature": signature,
+        "formal_published": formal_published,
+        "draft_visible": bool(status == "available" and not formal_published),
+        "formula_review_revision": (revision.get("formula_review_revision")
+                                    if pointer is not None and matches and not via else None),
         "origin": origin,
         "user_edited": user_edited,
         "stale_user_revision": stale_user_revision,
@@ -830,6 +885,7 @@ def _auto_revision_document(
     text_revision = "txtrev_" + uuid.uuid4().hex
     blocks = [copy.deepcopy(dict(row)) for row in auto["blocks"]]
     return {
+        **({"server_assembly": "textbook_segments_v1"} if needs_textbook_confirmation(record, auto) else {}),
         "schema_version": SCHEMA_VERSION,
         "material_id": str(record["material_id"]),
         "text_revision": text_revision,
@@ -884,7 +940,12 @@ def _write_revision(subject_id: str, payload: Mapping[str, Any]) -> Path:
         raise WorkbenchError(
             WorkbenchCode.IDEMPOTENCY_CONFLICT, detail="text revision already exists"
         )
-    json_store.atomic_write_object(path, validated)
+    if validated.get("server_assembly") == "textbook_segments_v1" or (
+        validated.get("server_assembly") and sum(len(b["text"]) for b in validated["blocks"]) > MAX_CODEPOINTS
+    ):
+        text_revision_segments.write(path, validated)
+    else:
+        json_store.atomic_write_object(path, validated)
     return path
 
 
@@ -1125,6 +1186,31 @@ def _save_result(
     }
 
 
+def _apply_figure_patch(
+    effective_blocks: Sequence[Mapping[str, Any]],
+    additions: Sequence[Mapping[str, Any]],
+    changed_ids: frozenset[str],
+    material_id: str,
+) -> list[dict]:
+    """Patch only figure blocks; other rows are always read from the version under lock."""
+    ids = [row.get("id") for row in additions]
+    if (
+        not changed_ids
+        or any(not re.fullmatch(r"teaching-figure:[a-f0-9]{64}", key) for key in changed_ids)
+        or len(set(ids)) != len(ids)
+        or not set(ids).issubset(changed_ids)
+        or any(row.get("mapping") != "quality_region" or not row.get("source_block_id") for row in additions)
+        or sum(len(row["text"]) for row in additions) > MAX_CODEPOINTS
+        or len(_canonical(additions).encode()) > MAX_BYTES
+    ):
+        raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="图解修改无效或超出单次修改上限")
+    retained = [block for block in effective_blocks if block["id"] not in changed_ids]
+    merged = retained + list(additions)
+    if not merged or len(merged) > MAX_BLOCKS or sum(len(row["text"]) for row in merged) > MAX_COURSEWARE_CODEPOINTS:
+        raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="图解与原正文合计超出正式版本上限")
+    return [_validate_block(dict(row), material_id=material_id, index=i) for i, row in enumerate(merged)]
+
+
 def save_material_text(
     subject_id: str,
     material_id: str,
@@ -1136,6 +1222,7 @@ def save_material_text(
     blocks: Sequence[Mapping[str, Any]],
     followup: str = "none",
     _quality_blocks: bool = False,
+    _figure_patch: tuple[str, frozenset[str]] | None = None,
 ) -> dict:
     """Append one user revision and atomically move the current pointer.
 
@@ -1150,6 +1237,8 @@ def save_material_text(
         "material_text_edit",
         {
             "followup": followup,
+            **({"figure_patch": [_figure_patch[0], sorted(_figure_patch[1])], "additions": list(blocks)}
+               if _figure_patch is not None else {}),
             "material_id": material_id,
             "expected_text_revision": expected_text_revision,
             "expected_material_revision": expected_material_revision,
@@ -1179,13 +1268,24 @@ def save_material_text(
             raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
         if effective["effective_text_signature"] != base_signature:
             raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
+        from deeptutor.subjects import formula_review
+        if formula_review.requires_guard(subject_id, record):
+            raise WorkbenchError(
+                WorkbenchCode.FORMULA_REVIEW_REQUIRED,
+                detail="该教材有公式行草稿，请逐行核对后通过教材确认发布。",
+            )
         _assert_no_active_jobs(
             subject_id,
             material_ids=[material_id],
             kb_names=[str(record.get("kb_name") or "")],
         )
         auto = _auto_for_current(subject_id, record, effective)
-        if _quality_blocks:
+        if _figure_patch is not None:
+            expected_source, changed_ids = _figure_patch
+            if record.get("sha256") != expected_source:
+                raise WorkbenchError(WorkbenchCode.SOURCE_CHANGED)
+            new_blocks = _apply_figure_patch(effective["blocks"], blocks, changed_ids, material_id)
+        elif _quality_blocks:
             # Geometry comes only from an immutable job or an earlier server-owned revision.
             if (not blocks or len(blocks) > MAX_BLOCKS or len({b["id"] for b in blocks}) != len(blocks)
                     or sum(len(b["text"]) for b in blocks) > MAX_CODEPOINTS
@@ -1222,6 +1322,8 @@ def save_material_text(
             base_document = _auto_revision_document(
                 subject_id=subject_id, record=record, auto=auto
             )
+            if _figure_patch is not None:
+                base_document["server_assembly"] = "teaching_figure_patch_v1"
             _write_revision(subject_id, base_document)
             base_revision = base_document
         new_document = _new_user_revision(
@@ -1231,6 +1333,8 @@ def save_material_text(
             base=base_revision,
             blocks=new_blocks,
         )
+        if _figure_patch is not None:
+            new_document["server_assembly"] = "teaching_figure_patch_v1"
         _write_revision(subject_id, new_document)
         # Read the new revision through the same validator that a later request
         # will use, so the pointer never points at an unvalidated file.
@@ -1349,6 +1453,8 @@ def restore_material_text(
             blocks=auto["blocks"],
             restored_from_auto=True,
         )
+        if needs_textbook_confirmation(record, auto):
+            new_document["server_assembly"] = "textbook_segments_v1"
         _write_revision(subject_id, new_document)
         signature = _signature(
             identity_id=material_id,
@@ -1471,6 +1577,12 @@ def save_item_text(
                 raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
             if effective["effective_text_signature"] != str(row.get("base_signature") or ""):
                 raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
+            from deeptutor.subjects import formula_review
+            if formula_review.requires_guard(subject_id, record):
+                raise WorkbenchError(
+                    WorkbenchCode.FORMULA_REVIEW_REQUIRED,
+                    detail="该资料组中有待确认的公式行草稿，请先完成教材逐行核对。",
+                )
             auto = _auto_for_current(subject_id, record, effective)
             pointer = state["materials"].get(material_id)
             base_revision = None
@@ -1558,6 +1670,178 @@ def save_item_text(
         }
         _remember(subject_id, request_id, digest, result)
     _invalidate_indexes(subject_id, records)
+    return result
+
+
+def is_pdf_textbook(record):
+    return record.get("kind") == "textbook" and Path(str(record.get("filename") or "")).suffix.lower() == ".pdf"
+
+
+def needs_textbook_confirmation(record, projection):
+    """Large textbooks need one explicit decision before their initial publication."""
+    return is_pdf_textbook(record) and sum(len(b.get("text") or "") for b in projection.get("blocks", ())) > MAX_CODEPOINTS
+
+
+def textbook_confirmation(subject_id, record, effective):
+    if (not needs_textbook_confirmation(record, effective) or effective.get("status") != "available"
+            or effective.get("stale_user_revision") or not effective["text_revision"].startswith("auto_")):
+        return None
+    from deeptutor.subjects.learning.initial_publication import _eligible
+
+    selected, units, omitted = _eligible(record["material_id"], effective,
+                                            subject_id=subject_id, record=record)
+    available_pages = sorted({b["page"] for b in effective["blocks"] if b.get("page") and b["text"].strip()})
+    from deeptutor.subjects import textbook_evidence
+    path = material_reader.resolve_material_file(subject_id, record)
+    sections, conflicts = textbook_evidence.inspect_pdf(
+        path, effective["blocks"], (effective.get("quality_summary") or {}).get("page_count")
+    )
+    from deeptutor.subjects import formula_review
+
+    formula_pages = formula_review.summaries(subject_id, record)
+    resolved_formula_blocks = {
+        block_id
+        for page_info in formula_pages
+        if not page_info.get("unresolved_count")
+        for block_id in page_info.get("block_ids") or []
+    }
+    conflicts = {
+        key: value for key, value in conflicts.items()
+        if key not in resolved_formula_blocks
+    }
+    return {"eligible_blocks": len(selected), "eligible_pages": len(units),
+            "available_pages": available_pages, "omitted": omitted, "sections": sections,
+            "source_conflicts": conflicts,
+            "formula_reviews": formula_pages,
+            "formula_review_digest": formula_review.confirmation_digest(subject_id, record)}
+
+
+def confirm_textbook(subject_id, material_id, *, request_id, expected_text_revision,
+                     expected_material_revision, base_signature, accept_partial=False, reviewed_pages=(),
+                     expected_formula_digest=None):
+    require_uuid4(request_id)
+    request_values = [material_id, expected_material_revision, expected_text_revision,
+                      base_signature, accept_partial, sorted(set(reviewed_pages))]
+    if expected_formula_digest is not None:
+        request_values.append(expected_formula_digest)
+    digest = _digest("textbook-confirm-v1", request_values)
+    with _transaction(subject_id):
+        prior = _lookup(subject_id, request_id, digest)
+        if prior is not None:
+            return prior
+        _, record, effective = _context_for_material(subject_id, material_id)
+        if (effective["text_revision"] != expected_text_revision or record["revision"] != expected_material_revision
+                or effective["effective_text_signature"] != base_signature):
+            raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
+        review = textbook_confirmation(subject_id, record, effective)
+        if review is None or not review["available_pages"]:
+            raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="没有可首次确认的教材正文")
+        from deeptutor.subjects import formula_review
+
+        current_formula_digest = review.get("formula_review_digest")
+        if expected_formula_digest != current_formula_digest:
+            raise WorkbenchError(
+                WorkbenchCode.REVISION_CONFLICT,
+                detail="公式行草稿已变化，请重新核对后再确认教材。",
+            )
+        reviewed = set(reviewed_pages)
+        if reviewed - set(review["available_pages"]):
+            raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="核对页缺少可读正文或超出教材范围")
+        unresolved = [row for row in review["omitted"] if row.get("page") not in reviewed]
+        if (review["omitted"] or review["source_conflicts"]) and not accept_partial:
+            raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="部分页仍待核对，请先核对或选择部分确认")
+        _assert_no_active_jobs(subject_id, material_ids=[material_id], kb_names=[str(record.get("kb_name") or "")])
+        path = material_reader.resolve_material_file(subject_id, record)
+        with path.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != record.get("sha256"):
+                raise WorkbenchError(WorkbenchCode.SOURCE_CHANGED)
+        from deeptutor.subjects.learning.initial_publication import _eligible
+
+        eligible, _, _ = _eligible(material_id, effective, subject_id=subject_id, record=record)
+        accepted_ids = {row["id"] for row in eligible}
+        formula_block_ids = {
+            block_id
+            for page_info in review["formula_reviews"]
+            for block_id in page_info["block_ids"]
+        }
+        blocks = [
+            row for row in effective["blocks"]
+            if row["id"] in accepted_ids or row["id"] in formula_block_ids or row.get("page") in reviewed
+        ]
+        if not blocks:
+            raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="未选中有正文的页")
+        try:
+            blocks, formula_warnings = formula_review.apply_to_blocks(
+                subject_id, record, blocks, accept_partial=bool(accept_partial)
+            )
+        except ValueError as exc:
+            if str(exc) == "formula_unresolved":
+                raise WorkbenchError(WorkbenchCode.INVALID_INPUT,
+                                     detail="公式行仍有待核对项，请逐行处理或选择部分确认。") from exc
+            raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT,
+                                 detail="公式行草稿与当前正文不匹配，请重新导入已校验的来源。") from exc
+        formula_review_revision = formula_review.revision_for_material(subject_id, record)
+        # Mark readable but unresolved pages explicitly. Their source observations
+        # remain useful for study without becoming unqualified model answers.
+        from deeptutor.subjects import courseware_publication
+        uncertain = {row.get("page") for row in review["omitted"]}
+        resolved_formula_blocks = {
+            block_id for page_info in review["formula_reviews"]
+            if not page_info.get("unresolved_count")
+            for block_id in page_info.get("block_ids") or []
+        }
+        blocks = [
+            {**b, "text": f"【教材原文待核对 · 第 {b['page']} 页】\n{b['text']}",
+             "quality_reason": courseware_publication.PENDING, "quality_status": "needs_review"}
+            if b.get("page") in uncertain and b["id"] not in formula_block_ids else b for b in blocks
+        ]
+        for i, block in enumerate(blocks):
+            if block.get("id") in resolved_formula_blocks:
+                continue
+            conflict = review["source_conflicts"].get(block["id"])
+            if conflict:
+                note = (
+                    f"【条件待核对 · 第 {block['page']} 页】识别为 {conflict['read']}，"
+                    f"原件文字层为 {conflict['native']}。本块各行的条件、数值和附注均需对照原页；"
+                    "核实前请勿将其中任何一行作为唯一答案。"
+                )
+                blocks[i] = {**block, "text": note + "\n" + block["text"],
+                             "quality_reason": courseware_publication.PENDING, "quality_status": "needs_review"}
+        revision = _auto_revision_document(subject_id=subject_id, record=record,
+                                           auto={**effective, "blocks": blocks})
+        revision["server_assembly"] = "textbook_segments_v1"
+        if formula_review_revision:
+            revision["formula_review_revision"] = formula_review_revision
+        _write_revision(subject_id, revision)
+        read_revision(subject_id, material_id, revision["text_revision"])
+        signature = _signature(identity_id=material_id, material_revision=record["revision"],
+            source_sha256=record["sha256"], source_material_id=material_id, source_material_revision=record["revision"],
+            text_revision=revision["text_revision"], origin=revision["origin"], parser_signature=revision["parser_signature"],
+            quality_signature=effective.get("quality_signature") or "", blocks=blocks, via_material_id=None,
+            formula_review_revision=formula_review_revision)
+        state = read_state(subject_id)
+        if state["materials"].get(material_id):
+            raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT, detail="已有正文版本，请先核对已有版本")
+        materials = dict(state["materials"])
+        materials[material_id] = _pointer(text_revision=revision["text_revision"], signature=signature,
+            material_revision=record["revision"], source_sha256=record["sha256"])
+        result = {"material_id": material_id, "text_revision": revision["text_revision"],
+                  "effective_text_signature": signature,
+                  "formula_review_revision": formula_review_revision,
+                  "formula_review_digest": current_formula_digest,
+                  "published_blocks": len(blocks),
+                  "published_pages": sorted({b["page"] for b in blocks if b.get("page")}),
+                  "reviewed_pages": sorted(reviewed), "omitted": unresolved,
+                  "included_with_warning": sorted({x for x in reviewed & uncertain if x is not None}
+                    | {v["page"] for v in review["source_conflicts"].values()}
+                    | {item["page"] for item in review["formula_reviews"] if item["unresolved_count"]}),
+                  "source_conflicts": review["source_conflicts"]}
+        from deeptutor.subjects.learning import publication_transactions
+
+        with publication_transactions.transaction(subject_id, textbook=True):
+            _write_state(subject_id, materials)
+            _remember(subject_id, request_id, digest, result)
+    _invalidate_indexes(subject_id, [record])
     return result
 
 
@@ -1658,6 +1942,8 @@ def publish_initial_text(
                 auto=auto,
             )
             _write_revision(subject_id, revision)
+            if cancel is not None and cancel():
+                return {"adopted": False, "reason": "cancelled", "text_revision": None}
             signature = _signature(
                 identity_id=material_id,
                 material_revision=expected_revision,
@@ -1845,6 +2131,7 @@ def prepare_index_source(subject_id: str, kb_name: str, *, material_ids=None) ->
             subject_id, str(record["material_id"]), record=record
         )
         accepted_blocks = []
+        page_blocks = None
         if effective["status"] == "available":
             pointer = read_state(subject_id)["materials"].get(str(record["material_id"]))
             has_pointer = pointer is not None and _pointer_matches(pointer, record)
@@ -1865,7 +2152,9 @@ def prepare_index_source(subject_id: str, kb_name: str, *, material_ids=None) ->
             else:
                 from deeptutor.subjects.learning.initial_publication import _eligible
 
-                accepted_blocks, _units, _omissions = _eligible(str(record["material_id"]), projection)
+                accepted_blocks, _units, _omissions = _eligible(
+                    str(record["material_id"]), projection, subject_id=subject_id, record=record
+                )
         files[name] = {
             "file_name": name,
             "material_id": str(record["material_id"]),
@@ -1880,7 +2169,15 @@ def prepare_index_source(subject_id: str, kb_name: str, *, material_ids=None) ->
             "text": "\n\n".join(str(block["text"]) for block in accepted_blocks),
         }
         from deeptutor.subjects import courseware_publication
-        if any(courseware_publication.guarded(b) for b in accepted_blocks):
+        # Preserve the single published document for small, automatically prepared PDFs.
+        # Long books and explicit page decisions carry their individual source anchors.
+        if (
+            needs_textbook_confirmation(record, effective)
+            or page_blocks is not None
+            or any(courseware_publication.guarded(b) for b in accepted_blocks)
+            or any(b.get("mapping") == "quality_region" for b in accepted_blocks)
+            or any(str(b.get("quality_reason") or "").startswith("exam_") for b in accepted_blocks)
+        ):
             files[name]["source_units"] = [
                 {"block_id": b["id"], "text": b["text"], "page": b.get("page"),
                  "slide": b.get("slide"), "semantic_pending": courseware_publication.guarded(b)}

@@ -68,10 +68,23 @@ def _code_for(row: Mapping[str, Any]) -> str:
 def _eligible(
     material_id: str,
     projection: Mapping[str, Any],
+    *,
+    subject_id: str | None = None,
+    record: Mapping[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], list[dict[str, Any]]]:
-    """Return eligible blocks, eligible unit ids and omitted unit records."""
+    """Return eligible blocks, eligible unit ids and omitted unit records.
+
+    The optional subject/record pair enables the narrow P0-A PDF fragment
+    selection. Existing callers that only have a projection keep the old page
+    gate exactly.
+    """
 
     blocks = [dict(row) for row in projection.get("blocks") or [] if isinstance(row, Mapping)]
+    selection = {}
+    if subject_id and record and Path(str(record.get("filename") or "")).suffix.lower() == ".pdf":
+        from deeptutor.subjects import document_block_selection
+
+        selection = document_block_selection.select(subject_id, record, projection)
     if projection.get("managed_signal_publication"):
         # Coverage belongs to the lesson task, not to a synthetic PDF page.
         # A partial version is only reachable through explicit publication and
@@ -114,6 +127,10 @@ def _eligible(
     eligible_units: list[str] = []
     omitted: list[dict[str, Any]] = []
     physical = quality_policy.physical_quality_map(pages)
+    selection_blocks = {
+        page: [dict(row) for row in item.get("blocks") or []]
+        for page, item in selection.items()
+    }
     for row in pages:
         page = row.get("page") if type(row.get("page")) is int else None
         slide = row.get("slide") if type(row.get("slide")) is int else None
@@ -122,7 +139,10 @@ def _eligible(
         key = ("page", page) if page is not None else ("slide", slide)
         unit_id = _unit_id(material_id, page=page, slide=slide)
         unit = physical.get(key, {})
-        if contracts.is_fact_eligible(unit):
+        if page is not None and page in selection:
+            eligible_keys.add(key)
+            eligible_units.append(unit_id)
+        elif contracts.is_fact_eligible(unit):
             eligible_keys.add(key)
             eligible_units.append(unit_id)
         else:
@@ -135,10 +155,16 @@ def _eligible(
                 }
             )
     selected: list[dict[str, Any]] = []
+    emitted_selection_pages: set[int] = set()
     for block in blocks:
         page = block.get("page") if type(block.get("page")) is int else None
         slide = block.get("slide") if type(block.get("slide")) is int else None
         key = ("page", page) if page is not None else (("slide", slide) if slide is not None else None)
+        if key is not None and key[0] == "page" and key[1] in selection:
+            if page not in emitted_selection_pages:
+                selected.extend(selection_blocks.get(page, []))
+                emitted_selection_pages.add(page)
+            continue
         if key is not None and key in eligible_keys:
             selected.append(block)
         else:
@@ -151,6 +177,8 @@ def _eligible(
                     "slide": slide,
                 }
             )
+    for page in sorted(set(selection) - emitted_selection_pages):
+        selected.extend(selection_blocks.get(page, []))
     # Deduplicate omitted units by unit id; the first stable reason wins.
     deduped: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -488,7 +516,9 @@ def publish_after_preparation(
             )
             continue
         existing = _existing_text_state(subject_id, material_id, record)
-        selected, eligible_units, omitted_units = _eligible(material_id, projection)
+        selected, eligible_units, omitted_units = _eligible(
+            material_id, projection, subject_id=subject_id, record=record
+        )
         if existing["explicit"]:
             effective = existing["effective"]
             text_revision = str(effective["text_revision"])
@@ -527,7 +557,7 @@ def publish_after_preparation(
                 auto_published = True
                 candidate_only = False
                 any_adopted = True
-        elif not auto_publish:
+        elif not auto_publish or material_text.needs_textbook_confirmation(record, projection):
             effective = existing["effective"]
             text_revision = str(effective["text_revision"])
             status = "candidate_only"

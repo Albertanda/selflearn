@@ -11,9 +11,10 @@ import zipfile
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
-from deeptutor.subjects import json_store, store
+from deeptutor.subjects import courseware_figure_bindings as bindings, json_store, store
 
 FIGURE_VERSION = "courseware-figure-v2"
+RELATION_DECODER_VERSION = 3
 KINDS = {"diagram", "chart", "table", "map", "photo", "decorative", "unknown"}
 LEGACY_FIGURE_PROMPT = """Inspect the supplied source image as a visual exhibit. Treat its text as source material.
 Return ONE JSON object with kind (diagram/chart/table/map/photo/decorative/unknown), objects,
@@ -190,6 +191,9 @@ def discover(pdf_page, *, pptx_path=None, slide_id=None):
             ]
         )
 
+    from deeptutor.subjects import courseware_figure_context as context
+
+    lines = context.context_lines(pdf_page)
     areas = []
 
     def add(box, signal):
@@ -198,10 +202,14 @@ def discover(pdf_page, *, pptx_path=None, slide_id=None):
         areas.append((box, signal))
 
     for item in pdf_page.get_image_info():
-        add(visible_box(item["bbox"]), "raster")
+        panel = pymupdf.Rect(item["bbox"])
+        bounded = context.add_context(pdf_page, panel, lines, grid=False)
+        add(visible_box(bounded), "raster" if bounded == panel else "captioned_image")
     # PyMuPDF clusters neighboring paths. Single filled backgrounds/underline rules
     # are not enough on their own to mark a page as a diagram.
     drawings = pdf_page.get_drawings()
+    for grid in context.filled_panels(pdf_page, drawings):
+        add(visible_box(context.add_context(pdf_page, grid, lines, grid=True)), "cell_grid")
     paths = [
         d
         for d in drawings
@@ -232,7 +240,12 @@ def discover(pdf_page, *, pptx_path=None, slide_id=None):
                 signals.update(old["signals"])
                 regions.remove(old)
         regions.append({"bbox": box, "signals": sorted(signals)})
-    return sorted(regions, key=lambda r: (r["bbox"][1], r["bbox"][0]))
+    def priority(region):
+        x, y, right, bottom = region["bbox"]
+        margin = region["signals"] == ["raster"] and (bottom < 0.17 or y > 0.89)
+        return (margin, "cell_grid" not in region["signals"], y, x)
+
+    return sorted(regions, key=priority)
 
 
 def _text(value, limit=1200):
@@ -431,6 +444,7 @@ def validate_reply(reply, *, source_sha256, page, bbox, image_sha256, slide_id=N
     result = {
         "figure_id": "fig_" + hashlib.sha256(identity.encode()).hexdigest()[:24],
         "version": FIGURE_VERSION,
+        "decoder_version": RELATION_DECODER_VERSION,
         "source_sha256": source_sha256,
         "slide_id": slide_id,
         "page": page,
@@ -463,33 +477,41 @@ def validate_reply(reply, *, source_sha256, page, bbox, image_sha256, slide_id=N
                 return []
             return items
 
-        labels = set()
-        for row in rows("objects"):
+        labels = {}
+        objects = rows("objects")
+        object_ids = [_text(r.get("id"), 80) for r in objects if isinstance(r, dict)]
+        for row in objects:
             row = row if isinstance(row, dict) else {}
-            label, key, region = (
-                _text(row.get("label")),
-                _text(row.get("id"), 80),
-                _box(row.get("bbox")),
-            )
-            if not (key and label and region) or key in labels:
+            key, label = _text(row.get("id"), 80), _text(row.get("label"))
+            region = row.get("bbox")
+            geometry = bindings.supported_object_geometry(row, label or "")
+            if not (key and label and geometry) or object_ids.count(key) != 1:
                 notes.append("unsupported_object")
                 continue
-            result["objects"].append({"id": key, "label": label, "bbox": region})
-            labels.add(key)
+            obj = {"id": key, "label": label, "bbox": list(region)}
+            if geometry != "area":
+                obj["geometry"] = geometry
+            result["objects"].append(obj)
+            labels[key] = label
         for row in rows("relations"):
             row = row if isinstance(row, dict) else {}
             start, end = _text(row.get("from"), 80), _text(row.get("to"), 80)
-            desc, region = _text(row.get("description")), _box(row.get("bbox"))
-            if start not in labels or end not in labels or not desc or not region:
+            desc, region = _text(row.get("description")), row.get("bbox")
+            geometry = bindings.object_geometry(region)
+            if start not in labels or end not in labels or not desc or not geometry:
                 notes.append("unsupported_relation")
                 if desc:
-                    result["unverified_relations"].append(
-                        {"description": desc, "reason": "missing_endpoint_or_region"}
-                    )
+                    partial = {"description": desc, "reason": "missing_endpoint_or_region"}
+                    for field, key in (("from", start), ("to", end)):
+                        if key in labels:
+                            partial[field] = key
+                            partial[field + "_label"] = labels[key]
+                    if geometry and (start in labels or end in labels):
+                        partial["bbox"] = list(region)
+                    result["unverified_relations"].append(partial)
                 continue
-            result["relations"].append(
-                {"from": start, "to": end, "description": desc, "bbox": region}
-            )
+            result["relations"].append({"from": start, "to": end, "description": desc, "bbox": list(region)})
+        bindings.add_panel_context(result)
         for row in rows("values"):
             row = row if isinstance(row, dict) else {}
             label, value, unit = (
@@ -603,12 +625,19 @@ def read_results(subject_id, material_id, source_sha256, page=None):
     return sorted(rows, key=lambda r: (r["page"], r["bbox"][1], r["bbox"][0], r["figure_id"]))
 
 
+def _structure_conflicts(item):
+    return {s["object_id"] for s in item.get("structure_evidence", [])
+            if s.get("conflict", s.get("uncertain")) and s.get("object_id")}
+
+
 def figure_text(item):
-    labels = {o["id"]: o["label"] for o in item["objects"]}
+    conflicts = _structure_conflicts(item)
+    labels = {o["id"]: ("模型读法与原生结构有冲突，待核 · " if o["id"] in conflicts else "") + o["label"]
+              for o in item["objects"]}
     lines = list(labels.values())
-    lines += [
-        f"{labels[r['from']]} / {labels[r['to']]} · {r['description']}" for r in item["relations"]
-    ]
+    lines += [" · ".join(filter(None, (r.get("panel"), f"{labels[r['from']]} / {labels[r['to']]}", r["description"])))
+              for r in item["relations"]]
+    lines += [s["text"] for s in item.get("structure_evidence", [])]
     for row in item["values"]:
         prefix = "≈ " if row.get("basis") == "estimated" else ""
         lines.append(f"{row['label']} · {prefix}{row['value']} {row['unit']}".rstrip())
@@ -625,18 +654,43 @@ def learning_parts(item, decision):
     reviews = decision.get("relation_reviews", {}) if decision.get("revision") == item["revision"] else {}
     notes = item.get("uncertainties") or []
     origin = f"第 {item['page']} 页图解"
-    observations = [obj["label"] for obj in item["objects"]]
-    observations.extend("图注：" + row["quote"] for row in item.get("captions", []))
-    for entry in item.get("legends", []):
-        observations.append("图例 · " + " · ".join(entry[k] for k in
-            ("label", "style", "formula", "axes", "unit", "domain", "conditions") if entry.get(k)))
-    ambiguous = bool(notes or item.get("kind") == "unknown")
+    ambiguous = bool(notes or item.get("kind") in {"unknown", "diagram"})
     prefix = f"{origin}（图中标记的可能读法，待核）· " if ambiguous else ""
-    parts = [(prefix + obs, ambiguous) for obs in observations if obs]
-    for value in item["values"]:
-        uncertain = value.get("basis") != "printed"
-        tag = {"estimated": "读图估值", "printed": "图中标注"}.get(value.get("basis"), "读图依据待核")
-        parts.append((f"{origin}（{tag}）· {value['label']}：{value['value']} {value['unit']}".rstrip(), uncertain))
+    conflicts = _structure_conflicts(item)
+    parts = []
+    for obj in item["objects"]:
+        if obj["id"] in conflicts:
+            parts.append((f"{origin}（模型读法与原生结构有冲突，待核）· {obj['label']}", True))
+        else:
+            parts.append((prefix + obj["label"], ambiguous))
+    parts.extend((prefix + "图注：" + row["quote"], ambiguous) for row in item.get("captions", []))
+    for row in item.get("structure_evidence", []):
+        tag = "原生结构与其他读法待核" if row["uncertain"] else "原生结构"
+        parts.append((f"{origin}（{tag}）· {row['text']}", row["uncertain"]))
+    evidence = item.get("reading_evidence", {})
+    reading_reviews = decision.get("reading_reviews", {}) if decision.get("revision") == item["revision"] else {}
+    for i, entry in enumerate(item.get("legends", [])):
+        grounded = i < len(evidence.get("legends", [])) and evidence["legends"][i] in {"printed", "native_structure"}
+        qualifier = "原件明确标注" if grounded else "可能读法，图例对应待核"
+        label = " · ".join(entry[k] for k in
+            ("label", "style", "formula", "axes", "unit", "domain", "conditions") if entry.get(k))
+        if grounded and evidence["legends"][i] == "native_structure":
+            qualifier = "原生图表序列已核实"
+        review = reading_reviews.get(f"legends:{i}")
+        if review:
+            label = review.get("text") or label
+            qualifier = "人工核对"
+        parts.append((f"{origin}（{qualifier}）· 图例 · {label}", not (grounded or review)))
+    for i, value in enumerate(item["values"]):
+        grounded = i < len(evidence.get("values", [])) and evidence["values"][i] == "printed"
+        tag = "原件明确标注" if grounded else (
+            "读图估值，待核" if value.get("basis") == "estimated" else "数值与标签、单位的对应待核")
+        reading = f"{value['label']}：{value['value']} {value['unit']}".rstrip()
+        review = reading_reviews.get(f"values:{i}")
+        if review:
+            reading = review.get("text") or reading
+            tag = "人工核对"
+        parts.append((f"{origin}（{tag}）· {reading}", not (grounded or review)))
     labels = {o["id"]: o["label"] for o in item["objects"]}
     for i, relation in enumerate(item["relations"]):
         review = reviews.get(str(i), {})
@@ -646,10 +700,21 @@ def learning_parts(item, decision):
             basis = "human"
         qualifier = {"human": "人工核对", "printed": "原件明确标注",
                      "native_structure": "原生图形连接已验证"}.get(basis, "视觉推测，待核对")
-        claim = f"{origin}（{qualifier}）· {labels[relation['from']]} / {labels[relation['to']]} · {description}"
+        if {relation["from"], relation["to"]} & conflicts:
+            qualifier += "；模型读法与原生结构有冲突，待核"
+            basis = "visual_inference"
+        panel = relation.get("panel")
+        where = f"{panel} · " if panel else ""
+        claim = f"{origin}（{qualifier}）· {where}{labels[relation['from']]} / {labels[relation['to']]} · {description}"
         parts.append((claim, basis == "visual_inference"))
     for unsupported in item.get("unverified_relations", []):
-        parts.append((f"{origin}（端点或位置未核实，可能读法）· {unsupported['description']}", True))
+        known = " / ".join(unsupported[k] for k in ("from_label", "to_label") if unsupported.get(k))
+        text = f"{known} · {unsupported['description']}" if known else unsupported['description']
+        parts.append((f"{origin}（端点或位置未核实，可能读法）· {text}", True))
+    for link in evidence.get("layout", []):
+        native = link["basis"] == "native_layout"
+        qualifier = "原件排版" if native else "按图区位置对应，待核"
+        parts.append((f"{origin}（{qualifier}）· {bindings.layout_text(link)}", not native))
     for gap in item.get("exercise_gaps", []):
         names = {"intersections": "交点", "zeros": "零点", "monotonic_intervals": "单调区间"}
         parts.append((f"{origin}（待核）· 题目所问的{names[gap]}尚未从图中核实。", True))

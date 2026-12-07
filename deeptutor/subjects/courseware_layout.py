@@ -203,7 +203,7 @@ def _slide(archive, member, canvas, formulas):
     return ordered
 
 
-def source_layouts(sid, record, pages, formula_rows, complete_formula_pages):
+def source_layouts(sid, record, pages, formula_rows, complete_formula_pages, *, recover_regions=False):
     """Use source-bound slide identities. Never render, convert or send during a draft read."""
     result = {}
     needed = {}
@@ -255,7 +255,13 @@ def source_layouts(sid, record, pages, formula_rows, complete_formula_pages):
                     if (row.get("evidence") or {}).get("identity_basis") != "original_slide_id":
                         continue
                     try:
-                        pieces = _slide(archive, ordered[n - 1], canvas, objects)
+                        pieces = None
+                        if recover_regions:
+                            from deeptutor.subjects.courseware_region_readings import mixed_slide
+                            slide = pptx.safe_xml(pptx._read_member(archive, ordered[n - 1]))
+                            pieces = mixed_slide(slide, canvas, objects)
+                        if pieces is None:
+                            pieces = _slide(archive, ordered[n - 1], canvas, objects)
                     except (KeyError, TypeError, ValueError, ParseError, DefusedXmlException):
                         # One invalid slide cannot invalidate the reading order of the next.
                         continue

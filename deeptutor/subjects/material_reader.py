@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 import re
 import stat
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, NamedTuple, Sequence
 import unicodedata
 
 from deeptutor.services.parsing import cache as parse_cache
@@ -948,16 +948,25 @@ def _error_projection(
     }
 
 
-def original_parser_pages(subject_id: str, record: Mapping[str, Any]) -> dict[int, dict]:
+class OriginalParserIR(NamedTuple):
+    path: Path
+    source_sha256: str
+    signature: str
+    manifest: dict
+    markdown: str
+    blocks: list[dict] | None
+
+
+def original_parser_ir(subject_id: str, record: Mapping[str, Any]) -> OriginalParserIR | None:
     """Read the parser IR before page OCR overlays, using the verified material's cache."""
     try:
         path = resolve_material_file(subject_id, record)
         full_hash = _sha(path)
         if full_hash != record.get("sha256"):
-            return {}
+            return None
         pinned = document_state.pinned_revision(subject_id, record)
     except (OSError, WorkbenchError, document_state.DocumentStateError):
-        return {}
+        return None
     cache_root = store.current_subject_paths().get_parse_cache_root()
     pinned_signature = ((pinned or {}).get("engine_request") or {}).get("parser_signature")
     wanted = pinned_signature or _desired_parse().get("signature")
@@ -977,12 +986,21 @@ def original_parser_pages(subject_id: str, record: Mapping[str, Any]) -> dict[in
     # A pinned parser identity is authoritative when other engines share the cache.
     choices = matching if pinned_signature else (matching or available)
     if len(choices) != 1:
-        return {}
+        return None
     signature, directory, manifest = choices[0]
     try:
         markdown, blocks, _ = parse_cache.load_ir(directory)
     except (OSError, ValueError, TypeError):
+        return None
+    return OriginalParserIR(path, full_hash, signature, manifest, markdown, blocks)
+
+
+def original_parser_pages(subject_id: str, record: Mapping[str, Any]) -> dict[int, dict]:
+    """Project pages from the parser cache, before OCR overlays."""
+    ir = original_parser_ir(subject_id, record)
+    if ir is None:
         return {}
+    path, full_hash, signature, manifest, markdown, blocks = ir
     unit = "slide" if path.suffix.lower() == ".pptx" else "page"
     rows = _blocks_from_ir(markdown, blocks, default_unit=unit)
     grouped: dict[int, list[str]] = {}

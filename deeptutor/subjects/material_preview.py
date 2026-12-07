@@ -55,6 +55,12 @@ def _projection_for(
     }
 
 
+def _formula_revision(subject_id: str, record: Mapping[str, Any]) -> str | None:
+    from deeptutor.subjects import formula_review
+
+    return formula_review.revision_for_material(subject_id, record)
+
+
 def _public_member(projection: Mapping[str, Any]) -> dict:
     return {
         "material_id": projection["material_id"],
@@ -112,6 +118,17 @@ def material_text_preview(
             raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
     page = blocks[offset : offset + page_size]
     next_offset = offset + len(page)
+    # At a quoted derivation, allow the reader to follow the preceding condition
+    # and the next step, including across a physical page boundary.
+    neighbors = None
+    if block_id and material_text.is_pdf_textbook(record):
+        neighbors = {}
+        for key, index in (("previous", offset - 1), ("next", offset + 1)):
+            if 0 <= index < len(blocks):
+                row = blocks[index]
+                neighbors[key] = {"block_id": row["id"], "page": row.get("page"),
+                                  "text_revision": projection["text_revision"],
+                                  "material_revision": projection["material_revision"]}
     return {
         "material_id": material_id,
         "filename": projection["filename"],
@@ -119,6 +136,13 @@ def material_text_preview(
         "kind": projection["kind"],
         "text_revision": projection["text_revision"],
         "effective_text_signature": version,
+        "material_revision": projection["material_revision"],
+        "formal_published": bool(projection.get("formal_published")),
+        "draft_visible": bool(projection.get("draft_visible")),
+        "formula_review_revision": (projection.get("formula_review_revision") if projection.get("formal_published")
+                                    else _formula_revision(subject_id, record)),
+        "textbook_confirmation": material_text.textbook_confirmation(subject_id, record, projection) if not cursor and not block_id else None,
+        "neighbor_blocks": neighbors,
         "current_parse_revision": recognition.get("parse_revision") if recognition.get("parse_selection") == "pinned" else None,
         "origin": projection["origin"],
         "user_edited": bool(projection.get("user_edited")),

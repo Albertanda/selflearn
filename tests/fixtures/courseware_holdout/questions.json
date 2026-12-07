@@ -1,0 +1,199 @@
+{
+  "calculus": [
+    {
+      "source_page": 1,
+      "question": "Which endpoint is included, and what condition is placed on f?",
+      "facts": [
+        "x = 2",
+        "continuous"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "What is the largest admissible step and is zero allowed?",
+      "facts": [
+        "0 < h",
+        "0.25"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "Which response belongs to the dashed line?",
+      "facts": [
+        "dashed => B(t) = t²"
+      ]
+    }
+  ],
+  "chemistry": [
+    {
+      "source_page": 1,
+      "question": "For the 5.0 mL aliquot, give its stock concentration and final volume.",
+      "facts": [
+        "5.0 mL | 0.20 mol/L | 250 mL"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "Which atoms share the double bond?",
+      "facts": [
+        "central C = O"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "氯离子移往何处？反应多长时间？",
+      "facts": [
+        "正极",
+        "七分钟"
+      ]
+    }
+  ],
+  "mechanics": [
+    {
+      "source_page": 1,
+      "question": "Give the front width and top depth.",
+      "facts": [
+        "Front => 40 mm",
+        "Top => 12 mm"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "At what threshold does the stated validity end?",
+      "facts": [
+        "below 42 N"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "Which direction is positive, and in which view?",
+      "facts": [
+        "counterclockwise",
+        "front view"
+      ]
+    }
+  ],
+  "ecology": [
+    {
+      "source_page": 1,
+      "question": "How many plants were recorded in the East plot in each season?",
+      "facts": [
+        "East | 17 | 23"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "What do the squares indicate? How long is the transect?",
+      "facts": [
+        "canopy cover",
+        "30 m"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "样方外的幼苗如何计数？",
+      "facts": [
+        "样方之外的幼苗不计入总数"
+      ]
+    }
+  ],
+  "history": [
+    {
+      "source_page": 1,
+      "question": "What does the 1912 date apply to and is the original dated?",
+      "facts": [
+        "copy to 1912",
+        "original drawing is unknown"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "仓库有什么用途，谁画了它？",
+      "facts": [
+        "存粮",
+        "作者姓名未载"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "When was Ledger A drafted and signed?",
+      "facts": [
+        "Ledger A | 1874 | 1878"
+      ]
+    }
+  ],
+  "statistics": [
+    {
+      "source_page": 1,
+      "question": "Where does an observation of 20 belong?",
+      "facts": [
+        "[10, 20)",
+        "next class"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "Read the two red group counts in time order.",
+      "facts": [
+        "Red | 12 | 28"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "Which series uses the dashed line?",
+      "facts": [
+        "dashed => Treatment"
+      ]
+    }
+  ],
+  "computing": [
+    {
+      "source_page": 1,
+      "question": "At how many attempts does the guard return WAIT?",
+      "facts": [
+        "attempts >= 3:",
+        "return WAIT"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "What is the field width and how is a missing reply recorded?",
+      "facts": [
+        "16 bits",
+        "unknown"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "如何排序，如何破除并列？",
+      "facts": [
+        "成绩降序",
+        "编号升序"
+      ]
+    }
+  ],
+  "geoscience": [
+    {
+      "source_page": 1,
+      "question": "What layer is identified by the dashed boundary?",
+      "facts": [
+        "dashed boundary marks the clay layer"
+      ]
+    },
+    {
+      "source_page": 2,
+      "question": "What are the distance and elevation for station R2?",
+      "facts": [
+        "R2 | 9 km | 182 m"
+      ]
+    },
+    {
+      "source_page": 3,
+      "question": "等高距是多少？图中是否标注绝对年代？",
+      "facts": [
+        "二十米",
+        "未标注绝对年代"
+      ]
+    }
+  ]
+}

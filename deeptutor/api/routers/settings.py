@@ -2250,3 +2250,27 @@ async def reopen_tour():
         "message": "Run the terminal setup guide from the project root to re-open the guided setup.",
         "command": "deeptutor init",
     }
+
+
+_figure_selftest_lock = asyncio.Lock()
+
+
+@router.get("/teaching-figure-tools")
+async def teaching_figure_tools_status():
+    from deeptutor.subjects.teaching_figure_specialists import TOOLS, describe
+
+    _require_settings_admin()
+    return {name: describe(name) for name in TOOLS}
+
+
+@router.post("/teaching-figure-tools/{tool}/self-test")
+async def test_teaching_figure_tool(tool: str):
+    from deeptutor.subjects.teaching_figure_specialists import TOOLS, selftest
+
+    _require_settings_admin()
+    if tool not in TOOLS:
+        raise HTTPException(status_code=404, detail="Unknown figure tool")
+    if _figure_selftest_lock.locked():
+        raise HTTPException(status_code=409, detail="A local figure-tool self-test is already running.")
+    async with _figure_selftest_lock:
+        return await asyncio.to_thread(selftest, tool)

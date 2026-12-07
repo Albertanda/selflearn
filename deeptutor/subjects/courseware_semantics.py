@@ -373,6 +373,7 @@ def assess(
     decisions,
     automatic,
     peer_parser=None,
+    support_issues=(),
 ):
     """Return draft text, per-occurrence decisions and changed source spans."""
     material = parser.get("source_sha256") == source and parser.get("physical_number") == page
@@ -406,7 +407,7 @@ def assess(
         else []
     )
     reading_tokens = fidelity._token_spans(text, math=True) if indexed else []
-    items = []
+    items = list(support_issues)
     for diff in differences:
         code = diff["code"]
         other = diff.get("quoted_text") or ""
@@ -568,6 +569,12 @@ def assess(
         item["status"] = "pending"
         if action == "keep":
             item["status"] = "resolved"
+        elif item.get("display_alternatives") and not action and automatic:
+            item["show_both"] = True
+            item["replace"] = True
+        elif item.get("quarantine") and action != "adopt":
+            if automatic:
+                item["replace"] = True
         elif item["start"] is not None and (
             action == "adopt" or (not action and automatic and len(item["evidence"]) == 2)
         ):
@@ -597,12 +604,19 @@ def assess(
         item["source_span"] = [a, b]
         item["start"], item["end"] = a + delta, b + delta
         if item.pop("replace", False):
-            replacement = item["alternative"]
+            show_both = item.pop("show_both", False)
+            replacement = (f"〔署名待核：{item['reading']} / {item['alternative']}〕"
+                           if show_both else item["alternative"])
             if re.search(r"\\[a-zA-Z]+$", replacement) and re.match(r"[a-zA-Z]", text[b : b + 1]):
                 replacement += " "
             out.extend((text[cursor:a], replacement))
             cursor = b
             delta += len(replacement) - len(item["reading"])
             item["end"] = b + delta
-            item["applied"] = True
+            if show_both:
+                item["displayed_alternatives"] = True
+            elif item.get("quarantine"):
+                item["withheld"] = True
+            else:
+                item["applied"] = True
     return "".join(out) + text[cursor:], items

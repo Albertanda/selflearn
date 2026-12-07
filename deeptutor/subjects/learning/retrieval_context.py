@@ -95,6 +95,11 @@ def _block_result(
             **({"coverage": quality["coverage"]} if quality.get("coverage") else {}),
         },
         "matched_by": list(dict.fromkeys(str(item) for item in matched_by))[:8] or ["keyword"],
+        "semantic_pending": bool(unit.get("semantic_pending")),
+        "exam_pending": bool(unit.get("exam_pending")),
+        "exam_role": unit.get("exam_role"),
+        "exam_answer_eligible": bool(unit.get("exam_answer_eligible")),
+        "pending_precision": unit.get("pending_precision"),
     }
     if relation_basis:
         result["relation_basis"] = relation_basis
@@ -174,6 +179,13 @@ def _question_result(
         "source_revision": str(question.get("revision") or ""),
         "quality": _worst_quality(units),
         "matched_by": list(dict.fromkeys(str(item) for item in matched_by))[:8] or ["keyword"],
+        "semantic_pending": any(bool(item.get("semantic_pending")) for item in units),
+        "exam_pending": any(bool(item.get("exam_pending")) for item in units),
+        "exam_role": next((item.get("exam_role") for item in units if item.get("exam_role")), None),
+        "exam_answer_eligible": bool(question.get("source_answer"))
+        and any(bool(item.get("exam_answer_eligible")) for item in units)
+        and not any(bool(item.get("exam_pending")) for item in units),
+        "pending_precision": next((item.get("pending_precision") for item in units if item.get("pending_precision")), None),
     }
     if relation_basis:
         result["relation_basis"] = relation_basis
@@ -238,7 +250,8 @@ def expand_results(
         remaining_chars = max(1, (budget - used) * CHARS_PER_TOKEN)
         if unit.get("semantic_pending"):
             from deeptutor.subjects.courseware_publication import pointer
-            if len(pointer(unit["text"])) > min(remaining_chars, citations.MAX_QUOTE):
+            guarded_quote = unit["text"] if unit.get("exam_pending") else pointer(unit["text"])
+            if len(guarded_quote) > min(remaining_chars, citations.MAX_QUOTE):
                 reasons.append("context_truncated")
                 continue
         result, tokens, truncated = _block_result(

@@ -385,15 +385,23 @@ async def _upload_batch_inner(
             # The durable pipeline intent is attached to the existing child job
             # before the upload response. A worker racing the response can
             # rebuild the same run from this metadata.
-            from deeptutor.subjects import document_policy
+            from deeptutor.subjects import document_policy, teaching_figure_wire
 
             policy = document_policy.resolve(subject_id, auto_repair_after_parse)
+            figure_models = {}
+            if policy["enabled"]:
+                try:
+                    figure_models = teaching_figure_wire.model_refs()
+                except (ValueError, OSError, KeyError, TypeError):
+                    logger.warning("Teaching figure configuration unavailable; preserving local discovery", exc_info=True)
             pipeline_metadata = {
                 "intent": "prepare_only",
                 "intent_version": 1,
                 "pipeline_run_id": pipeline_run_id,
                 "pipeline_request_id": request_id,
                 "pipeline_material_ids": pipeline_ids,
+                "teaching_figure_material_ids": pipeline_ids,
+                "teaching_figure_models": figure_models,
                 "pipeline_auto_publish": not bool(replacements),
                 "auto_repair": {
                     "version": 1, "enabled": bool(policy["enabled"]),
@@ -410,8 +418,8 @@ async def _upload_batch_inner(
             managed_ids = [row["material_id"] for row in planned if courseware_preparation.managed(row["filename"], kind)]
             if managed_ids:
                 pipeline_metadata.update(courseware_material_ids=managed_ids, courseware_strategy=courseware_strategy or "all_pages")
-                if budget:
-                    pipeline_metadata["authorized_budget"] = budget
+            if budget:
+                pipeline_metadata["authorized_budget"] = budget
             job_result = workbench_indexing.queue_job(
                 subject_id,
                 kind="document_prepare",

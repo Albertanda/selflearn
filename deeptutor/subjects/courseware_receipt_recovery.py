@@ -92,7 +92,7 @@ def _receipt(sha, row, n, refs, figures):
         if not isinstance(requested, list) or any(item not in frozen for item in requested):
             return "source_evidence_changed", None, None, False
         frozen = requested
-    prompts = [(document_visual.VISUAL_SYSTEM_PROMPT, False)]
+    prompts = [(document_visual.VISUAL_SYSTEM_PROMPT, False), (prep.PAGE_BODY_PROMPT, False), (prep.TRANSCRIPT_ONLY_PROMPT, False)]
     if frozen:
         prompts = [
             (prep._combined_prompt(frozen), True),
@@ -100,7 +100,7 @@ def _receipt(sha, row, n, refs, figures):
             (prep._legacy_combined_prompt(frozen), True),
         ] + prompts
     if ev.get("transcript_only_state"):
-        prompts = [(prep.TRANSCRIPT_ONLY_PROMPT, True)]
+        prompts = [(prep.TRANSCRIPT_ONLY_PROMPT, False)]
     for prompt, structured in prompts:
         key = prep._page_key(sha, fp, pixel, n, prompt)
         if ev.get("page_receipt_key") and ev["page_receipt_key"] != key:
@@ -110,6 +110,40 @@ def _receipt(sha, row, n, refs, figures):
             status, raw, reason = hit
             return reason or status, key, raw, structured
     return "receipt_unavailable", None, None, False
+
+
+def focus_diagnostics(sid, mid, page, key):
+    """Read only the response registered against this material and physical page."""
+    state = drafts._state(sid, mid)
+    if not _SHA.fullmatch(key) or not 1 <= page <= state.get("total_pages", 0):
+        raise WorkbenchError(WorkbenchCode.INVALID_INPUT)
+    review = state.get("pages", {}).get(str(page), {}).get("focus_reviews", {}).get(key)
+    if not review or review.get("page") != page or review.get("cache_key") != key:
+        raise WorkbenchError(WorkbenchCode.SOURCE_UNAVAILABLE)
+    path = prep._reading_path(key)
+    cache = prep._cached_reading(path, key)
+    if cache and cache[0] == "cached":
+        text = cache[1]
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        if digest == review.get("receipt_sha256"):
+            return {"status": "received", "raw": text, "raw_sha256": digest}
+    if cache and cache[0] == "failed" and cache[2] == "truncated" and review.get("attempt"):
+        stored = json_store.read_object(path, default={})
+        raw = stored.get("incomplete_response")
+        if isinstance(raw, str) and stored.get("attempt") == review["attempt"]:
+            digest = hashlib.sha256(raw.encode()).hexdigest()
+            if stored.get("cache_key") == key and stored.get("incomplete_sha256") == digest == review.get("incomplete_sha256"):
+                return {"status": "truncated", "raw": raw, "raw_sha256": digest}
+    from deeptutor.subjects.courseware_focus import archived_raw_text
+
+    raw = archived_raw_text(sid, mid, state["source_sha256"], review)
+    if raw is not None:
+        return {
+            "status": "truncated" if review.get("reason") in {"truncated", "figure_receipt_truncated"} else "received",
+            "raw": raw,
+            "raw_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+        }
+    return {"status": "unavailable"}
 
 
 def diagnostics(sid, mid, page):
@@ -141,9 +175,19 @@ def _recover_page(rec, row, n, refs, figures):
         "decoder_version": 1,
     }
     result = {"page": n, **audit}
-    if decoded.kind == "plain":
-        return result, False
     ev = row["evidence"]
+    # Earlier pure-transcription requests were incorrectly recorded as
+    # structured. Only replace the exact old interpretation of the same saved
+    # wire reply, never a newer candidate or an edit.
+    old_decode = None
+    if decoded.kind == "plain":
+        if structured or ev.get("page_receipt_key") != key or not ev.get("receipt_kind"):
+            return result, False
+        old_decode = receipts.decode_page(raw, structured=True)
+        if old_decode.kind == "plain" or ev.get("receipt_kind") != old_decode.kind:
+            return result, False
+        audit["decoder_version"] = 2
+        result["decoder_version"] = 2
     old_meta = row.get("receipt_recovery")
     if old_meta and all(old_meta.get(k) == v for k, v in audit.items()):
         return result, False
@@ -153,7 +197,8 @@ def _recover_page(rec, row, n, refs, figures):
         cid
         for cid, item in items.items()
         if item.get("method") == "page_ocr"
-        and item.get("text") == raw
+        and (item.get("text") == raw or old_decode and item.get("text") == old_decode.transcript
+             and (item.get("evidence") or {}).get("page_receipt_key") == key)
         and (item.get("evidence") or {}).get("image_sha256") == ev["image_sha256"]
         and (item.get("evidence") or {}).get("model_fingerprint") == ev["model_fingerprint"]
     ]

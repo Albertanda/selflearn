@@ -1,11 +1,15 @@
 "use client";
 
-import type {VisualReviewSelection} from "@/lib/subject-workbench";
+import type {ExamAttribution, ExamRowAction, VisualReviewSelection} from "@/lib/subject-workbench";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import SubjectTextRenderer from "@/components/subjects/SubjectTextRenderer";
 import { useSubjectUi } from "@/components/subjects/SubjectUiContext";
+import ExamRowReview from "./ExamRowReview";
+import TeachingFigureReview from "./TeachingFigureReview";
+import TextbookConfirmation from "./TextbookConfirmation";
+import RecoveredReadings from "./RecoveredReadings";
 import CoursewareDraftReview from "./CoursewareDraftReview";
 import MaterialTextEditor from "./MaterialTextEditor";
 import {MaterialQualityReview} from "./DocumentQualityReview";
@@ -35,7 +39,7 @@ type Props = {
   mode: "material" | "item" | "chunks";
   material?: MaterialView;
   initialPage?: number;
-  citation?: Pick<SourceRef, "block_id" | "text_revision" | "material_revision">;
+  citation?: Pick<SourceRef, "block_id" | "text_revision" | "material_revision"> & Partial<Pick<SourceRef, "locator">>;
   item?: MaterialItemView;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -49,6 +53,15 @@ type ChunkRow = {
   file_name: string | null;
   page: number | null;
   position: number | null;
+};
+
+const examPendingLabels: Record<string, readonly [string, string]> = {
+  reading_conflict: ["读法冲突", "Conflicting readings"],
+  term_conflict: ["术语冲突", "Conflicting terms"],
+  printed_draft_incomplete: ["印刷内容待核对", "Printed text needs review"],
+  handwriting_unadopted: ["手写行待核对", "Handwritten row needs review"],
+  row_unadopted: ["此行尚未核对", "Row needs review"],
+  layout_reading_unadopted: ["布局块读法待核对", "Layout reading needs review"],
 };
 
 function mergeSections(current: ItemPreviewSection[], incoming: ItemPreviewSection[]): ItemPreviewSection[] {
@@ -131,6 +144,8 @@ export default function MaterialTextPreview({client, mode, material, item, citat
   const unavailableDraft = useCallback(()=>{
     if(!fellBack.current){fellBack.current=true;setView("original");}
   },[]);
+  const [figureEpoch, setFigureEpoch] = useState(0);
+  const [figureDirty, setFigureDirty] = useState(false);
   const [draftDirty, setDraftDirty] = useState(false);
   const scrollArea = useRef<HTMLDivElement>(null);
   const scrollPositions = useRef({draft: 0, original: 0});
@@ -147,7 +162,7 @@ export default function MaterialTextPreview({client, mode, material, item, citat
   },[showDraft,documentPreview,restoreScroll]);
   async function switchView(next: typeof view) {
     if (view === next) return;
-    if ((draftDirty || editorDirty || Boolean(pageEditUnit && pageEditText !== pageEditUnit.text))
+    if ((figureDirty || draftDirty || editorDirty || Boolean(pageEditUnit && pageEditText !== pageEditUnit.text))
         && !(await requestLeave({kinds:["material-text"], resourceId: materialId}))) return;
     if (scrollArea.current) scrollPositions.current[view] = scrollArea.current.scrollTop;
     restorePosition.current = scrollPositions.current[next];
@@ -261,8 +276,8 @@ export default function MaterialTextPreview({client, mode, material, item, citat
   }, [client, focus, initialPage, itemId, material?.filename, materialId, mode, t, showDraft]);
 
   useEffect(() => {
-    onDirtyChange?.(draftDirty || editorDirty || Boolean(pageEditUnit && pageEditText !== pageEditUnit.text));
-  }, [draftDirty, editorDirty, onDirtyChange, pageEditText, pageEditUnit]);
+    onDirtyChange?.(figureDirty || draftDirty || editorDirty || Boolean(pageEditUnit && pageEditText !== pageEditUnit.text));
+  }, [figureDirty, draftDirty, editorDirty, onDirtyChange, pageEditText, pageEditUnit]);
 
   const pageProblem = useMemo(
     () => (materialData?.quality_pages ?? []).filter(row => ["needs_review", "unreadable", "warning"].includes(row.status)),
@@ -378,9 +393,11 @@ export default function MaterialTextPreview({client, mode, material, item, citat
     setDocumentPageLoading(true);
     try {
       const cursor = reset ? null : documentPreview?.next_cursor ?? null;
+      const citedPage = reset && !conflict && materialData && focus?.locator?.kind === "page"
+        && materialData.text_revision === focus.text_revision ? focus.locator.page : undefined;
       let result = mode === "item"
         ? await client.getItemDocumentPreview(itemId, cursor, 30)
-        : await client.getDocumentPreview(materialId, cursor, 30, undefined, target?.page ?? undefined);
+        : await client.getDocumentPreview(materialId, cursor, 30, undefined, target?.page ?? citedPage);
       while (result.next_cursor && ((target && !result.units.some(u => u.unit_id === target.unit_id)) || result.units.length < retainCount)) {
         const more = mode === "item" ? await client.getItemDocumentPreview(itemId, result.next_cursor, 30)
           : await client.getDocumentPreview(materialId, result.next_cursor, 30);
@@ -467,7 +484,7 @@ export default function MaterialTextPreview({client, mode, material, item, citat
     finally { setDocumentPageLoading(false); }
   }
 
-  async function reviewPage(unit: DocumentPageUnit, action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_region", region?: string) {
+  async function reviewPage(unit: DocumentPageUnit, action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_region" | ExamRowAction, region?: string, examText?: string, examAttribution?: ExamAttribution, acceptPartial = false, replaceRowId?: string) {
     if (!documentPreview) return;
     const identity = "members" in documentPreview
       ? documentPreview.members.find(member => member.material_id === unit.member_material_id)
@@ -487,6 +504,10 @@ export default function MaterialTextPreview({client, mode, material, item, citat
         locator: unit.page !== null ? {page: unit.page} : {slide: unit.slide ?? undefined},
         action,
         ...(pageBlocks ? {blocks: pageBlocks} : {}),
+        ...(examText !== undefined ? {examText} : {}),
+        ...(examAttribution ? {examAttribution} : {}),
+        ...(acceptPartial ? {acceptPartial: true} : {}),
+        ...(replaceRowId ? {replaceRowId} : {}),
         ...(region ? {candidateId: region, expectedPageReviewRevision: unit.review_revision} : {}),
         ...(action === "edit_and_confirm" && pageEditCandidate ? {candidateId: pageEditCandidate.candidate_id,
           expectedPageReviewRevision: pageEditCandidate.expected_page_review_revision} : {}),
@@ -539,9 +560,10 @@ export default function MaterialTextPreview({client, mode, material, item, citat
     } finally { if (generation === documentGeneration.current) setCandidateLoading(false); }
   }
 
-  async function adoptCandidate(unit: DocumentPageUnit) {
+  async function adoptCandidate(unit: DocumentPageUnit, candidateId = candidateDetail?.candidate_id,
+    expectedReview = candidateDetail?.expected_page_review_revision, revoke = false) {
     const identity = pageIdentity(unit);
-    if (!identity || !candidateDetail) return;
+    if (!identity || !candidateId || expectedReview == null) return;
     setDocumentPageLoading(true); setPageMessage("");
     try {
       const result = await client.reviewDocumentPage(identity.material_id, {
@@ -550,10 +572,11 @@ export default function MaterialTextPreview({client, mode, material, item, citat
         expectedParseRevision: identity.parse_revision,
         expectedEffectiveTextSignature: identity.effective_text_signature,
         locator: unit.page !== null ? {page: unit.page} : {slide: unit.slide ?? undefined},
-        action: "adopt_candidate", candidateId: candidateDetail.candidate_id,
-        expectedPageReviewRevision: candidateDetail.expected_page_review_revision,
+        action: revoke ? "revoke_candidate" : "adopt_candidate", candidateId,
+        expectedPageReviewRevision: expectedReview,
       });
-      setPageMessage(t("subjectWorkbench.pageCandidateAdopted", {id: result.selected_candidate_id || candidateDetail.candidate_id}));
+      setPageMessage(revoke ? (i18n.language.startsWith("zh") ? "已恢复采用前的页正文" : "Previous page text restored")
+        : t("subjectWorkbench.pageCandidateAdopted", {id: result.selected_candidate_id || candidateId}));
       setCandidateUnit(null); setCandidateDetail(null);
       await loadDocumentPreview(true, unit);
       await load(true, null);
@@ -682,6 +705,9 @@ export default function MaterialTextPreview({client, mode, material, item, citat
   const totalChars = itemData?.total_chars ?? materialData?.total_chars ?? 0;
   const isPdf = mode === "material" && Boolean(material?.filename.toLowerCase().endsWith(".pdf"));
   const pageTargetCount = reviewPages.length || null;
+  const hasPageDraft = mode === "material" && documentPreview?.units.some(unit => unit.recovered_readings);
+  const pendingFormulaConfirmation = mode === "material" && Boolean(materialData?.textbook_confirmation?.formula_reviews?.length);
+  const zh = i18n.language.startsWith("zh");
 
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col" data-testid="material-preview">
@@ -692,12 +718,17 @@ export default function MaterialTextPreview({client, mode, material, item, citat
               <h2 id="material-preview-title" className="truncate text-base font-semibold">{title}</h2>
               {!showDraft && <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                 {mode==="material" && material && (/\.pptx?$/i.test(material.filename)||(material.kind==="ppt"&&/\.pdf$/i.test(material.filename))) && t("courseDraft.publishedCounts")+" · "}
+                {hasPageDraft && totalBlocks === 0 ?
+                  (i18n.language.startsWith("zh") ? "已有逐页识别草稿，采用后可保存为正文" : "Page readings are ready to review and adopt")
+                  : <>{materialData?.draft_visible && materialData.formal_published === false
+                  ? (zh ? "草稿 · " : "Draft · ")
+                  : hasPageDraft && (zh ? "已保存正文 · " : "Saved text · ")}
                 {t("subjectWorkbench.previewCounts", {blocks: totalBlocks, chars: totalChars})}
-                {" · "}{mode === "material" && materialData?.edit_available
+                {" · "}{mode === "material" && materialData?.edit_available && !pendingFormulaConfirmation
                   ? t("subjectWorkbench.previewEditable")
                   : mode === "item" && itemData?.edit_available
                     ? t("subjectWorkbench.previewEditable")
-                    : t("subjectWorkbench.previewReadOnly")}
+                    : t("subjectWorkbench.previewReadOnly")}</>}
               </div>}
             </div>
             {mode === "material" && material && (
@@ -731,6 +762,14 @@ export default function MaterialTextPreview({client, mode, material, item, citat
           {!showDraft && pageMessage && <p className="mt-2 text-xs text-amber-700" data-testid="page-review-message">{pageMessage}</p>}
           {!editorOpen && !showDraft && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
+              {focus && materialData?.neighbor_blocks && (["previous", "next"] as const).map(direction => {
+                const anchor = materialData.neighbor_blocks?.[direction];
+                if (!anchor) return null;
+                const zh = i18n.language.startsWith("zh");
+                return <button type="button" key={direction} className="rounded-md border px-2.5 py-1 text-xs"
+                  onClick={() => setFocus(anchor)}>{direction === "previous" ? (zh ? "上一段" : "Previous passage") :
+                    (zh ? "下一段" : "Next passage")}{anchor.page ? ` · ${zh ? "第" : "p."} ${anchor.page}${zh ? " 页" : ""}` : ""}</button>;
+              })}
               {!isCourseware && (mode === "material" || mode === "item") && (
                 <button type="button" onClick={() => void loadDocumentPreview(true)}
                   disabled={loading || documentPageLoading}
@@ -739,7 +778,7 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                   {t("subjectWorkbench.documentPagePreview")}
                 </button>
               )}
-              {((mode === "material" && materialData?.edit_available) || (mode === "item" && itemData?.edit_available)) && (
+              {((mode === "material" && materialData?.edit_available && !pendingFormulaConfirmation) || (mode === "item" && itemData?.edit_available)) && (
                 <button
                   type="button"
                   onClick={() => void openEditor()}
@@ -750,7 +789,7 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                   {t("subjectWorkbench.previewEdit")}
                 </button>
               )}
-              {((mode === "material" && material?.kb_name) || (mode === "item" && itemData?.sections.length)) && (
+              {((mode === "material" && material?.kb_name && !pendingFormulaConfirmation) || (mode === "item" && itemData?.sections.length)) && (
                 <button
                   type="button"
                   onClick={() => void rebuildRetrieval()}
@@ -778,7 +817,14 @@ export default function MaterialTextPreview({client, mode, material, item, citat
           aria-label={t("subjectWorkbench.preview")}
           tabIndex={0}
         >
-          {showDraft ? <CoursewareDraftReview key={materialId} client={client} mid={materialId}
+          {mode === "material" && material && !fusionProvenance &&
+            /\.(?:pdf|pptx?|docx|png|jpe?g|webp|bmp|gif|tiff?)$/i.test(material.filename) &&
+            <div hidden={editorOpen || draftDirty}>
+              <TeachingFigureReview key={material.material_id} client={client} mid={material.material_id}
+                onDirtyChange={setFigureDirty}
+                onChanged={() => { void load(true); if (showDraft) setFigureEpoch(n => n + 1); }} />
+            </div>}
+          {showDraft ? <CoursewareDraftReview key={materialId+":"+figureEpoch} client={client} mid={materialId}
             onUnavailable={unavailableDraft} onDirtyChange={setDraftDirty} onReady={restoreScroll} location={draftLocation}
             onNavigate={next=>{restorePosition.current=0;setDraftLocation(next);}} onPublished={()=>setRebuildNotice("")}/> : editorOpen ? (
             <MaterialTextEditor
@@ -791,6 +837,10 @@ export default function MaterialTextPreview({client, mode, material, item, citat
             />
           ) : (
             <>
+              {mode === "material" && materialData?.textbook_confirmation && (
+                <TextbookConfirmation key={materialData.effective_text_signature} client={client} preview={materialData}
+                  sourceSha256={material?.sha256} onConfirmed={() => load(true, null)} />
+              )}
               {mode === "material" && !focus && material && materialData?.material_id === material.material_id && !fusionProvenance && (
                 <MaterialQualityReview key={material.material_id} client={client} materialId={material.material_id}
                   materialRevision={material.revision} textRevision={materialData.text_revision} userEdited={materialData.user_edited}
@@ -994,7 +1044,19 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                         {unit.legacy_review && <span className="text-amber-700">{t("subjectWorkbench.pageLegacyReview")}</span>}
                         {unit.fact_eligible && <span className="text-emerald-700">{t("subjectWorkbench.pageReviewEligible")}</span>}
                         {unit.review_state !== "unreviewed" && <span className="opacity-60">{t("subjectWorkbench.documentReview_" + unit.review_state, {defaultValue: unit.review_state})} · {unit.review_revision}</span>}
+                        {unit.review_scope && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900" data-testid="page-review-scope">
+                          {unit.review_scope.coverage === "partial" ? (zh ? "部分确认" : "Partial confirmation") : (zh ? "范围完整" : "Complete scope")} · {unit.review_scope.scope_id}
+                        </span>}
+                        {unit.scope_coverage === "partial" && <span className="text-amber-700" data-testid="page-review-pending-count">{unit.scope_pending?.length || 0} {zh ? "项待核" : "pending"}</span>}
                       </div>
+                      {unit.review_scope?.coverage === "partial" && !!unit.scope_pending?.length && <div className="mt-1 rounded bg-amber-50 p-2 text-[11px]" data-testid="page-review-pending">
+                        <p className="font-medium">{zh ? "已部分确认；以下未决项仍可回原页核对，不作为唯一答案：" : "Partially confirmed; the following remain pending and are not unique answers:"}</p>
+                        {unit.scope_pending.filter((_, index) => index < 8).map((item, index) => <p key={`${item.row_id || item.layout_block_id || index}`}>
+                          {item.page ? `${zh ? "原件第 " + item.page + " 页" : "Original page " + item.page} · ` : ""}
+                          {examPendingLabels[item.reason]?.[zh ? 0 : 1] || (zh ? "内容待核对" : "Evidence needs review")}
+                          {item.text ? ` · ${item.text.slice(0, 120)}` : ""}{item.precision === "page" ? (zh ? "（页级指引）" : " (page-level)") : ""}
+                        </p>)}
+                      </div>}
                       {originalFor(unit) ? <div className="mt-1">
                         <button type="button" className="text-xs underline" data-testid="page-original-toggle"
                           onClick={() => setOriginalUnit(previous => previous === unit.unit_id ? null : unit.unit_id)}>
@@ -1004,15 +1066,41 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                           ? <iframe title={t("subjectWorkbench.pageOriginal")} src={originalFor(unit)!.url} className="mt-2 h-96 w-full rounded border" data-testid="page-original-frame" />
                           : <img alt={t("subjectWorkbench.pageOriginal")} src={originalFor(unit)!.url} className="mt-2 max-h-96 max-w-full object-contain" data-testid="page-original-image" />)}
                       </div> : <p className="mt-1 text-xs opacity-60">{t("subjectWorkbench.pageOriginalUnavailable")}</p>}
+                      {!pendingFormulaConfirmation && unit.candidate_reversible && unit.selected_candidate_id && <button type="button"
+                        disabled={documentPageLoading} className="rounded border px-2 py-1 text-xs"
+                        onClick={()=>void adoptCandidate(unit, unit.selected_candidate_id!, unit.review_revision, true)}>
+                        {i18n.language.startsWith("zh") ? "撤销本页采用" : "Undo page adoption"}
+                      </button>}
+                      {unit.recovered_readings && <RecoveredReadings result={unit.recovered_readings}
+                        selected={unit.selected_candidate_id} disabled={documentPageLoading || unit.review_state === "excluded" || pendingFormulaConfirmation}
+                        onAdopt={id=>void adoptCandidate(unit, id, unit.review_revision)} />}
+                      {unit.printed_draft && <div className="mt-2 rounded border border-[var(--border)] p-2 text-sm" data-testid="document-printed-draft">
+                        <p className="text-[11px] font-medium">{zh ? "印刷题设草稿（待确认；手写行未加入）" : "Printed stems draft (pending; handwriting excluded)"}</p>
+                        <p className="mt-1 text-[11px] opacity-70">{zh
+                          ? "仅覆盖已定位的印刷题干；请对照原件核对选项和其余内容。"
+                          : "Covers located printed stems. Check the original for choices and other content."}</p>
+                        <SubjectTextRenderer content={unit.printed_draft.text} variant="compact" />
+                        {!unit.printed_draft.complete && <p className="mt-1 text-[11px] text-amber-700">{zh ? "部分印刷行无法唯一定位，已保留待核。" : "Some printed rows could not be located uniquely and remain pending."}</p>}
+                        <p className="mt-1 text-[11px] opacity-60">{unit.printed_draft.revision} · {unit.printed_draft.questions.map(question => question.question || "?").join(" · ")}</p>
+                      </div>}
                       {candidateUnit?.unit_id === unit.unit_id && candidateDetail ? null : unit.text ? (
                         <div className="mt-1 text-sm" data-testid="document-page-text">
                           {unit.current_version && !unit.current_version.published && unit.page !== null &&
-                            <p className="text-[11px] opacity-60">{t("subjectWorkbench.pageUnpublished")}</p>}
+                            <p className="text-[11px] opacity-60">
+                              {unit.draft_visible && unit.selection?.block_ids?.length
+                                ? (zh ? "已选草稿，待确认" : "Selected draft, pending confirmation")
+                                : t("subjectWorkbench.pageUnpublished")}
+                            </p>}
                           <SubjectTextRenderer content={displayUnitText(unit)} variant="compact" />
                         </div>
                       ) : (
+                        unit.recovered_readings?.additions.length || unit.printed_draft ? null :
                         <p className="mt-1 text-xs opacity-60">{t("subjectWorkbench.documentPageNoText")}</p>
                       )}
+                      {!!unit.exam_rows?.length && <ExamRowReview unit={unit} busy={documentPageLoading}
+                        zh={i18n.language.startsWith("zh")}
+                        imageUrl={(row, context) => client.examRowImageUrl(pageIdentity(unit)!.material_id, row, context)}
+                        save={(row, action, text, attribution, replaceRowId) => reviewPage(unit, action, row.id, text, attribution, false, replaceRowId)} />}
                       {unit.auto_quality.reason && <p className="mt-1 text-[11px] text-amber-700">{reasonLabel(unit.auto_quality.reason)}</p>}
                       {unit.candidate_unavailable && <p className="text-xs text-amber-700">{t("subjectWorkbench.pageCandidateUnavailable")}</p>}
                       {unit.formula_objects && (unit.formula_objects.expected > 0 || unit.formula_objects.inventory_complete === false) && (
@@ -1085,7 +1173,7 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                                   {t(unit.review_state === "confirmed" || unit.origin === "user_edit" ? "subjectWorkbench.pageCandidateReplace" : "subjectWorkbench.pageCandidateAdopt")}
                                 </button>
                                 <button type="button" onClick={() => { setPageEditUnit(unit); setPageEditText(candidateDetail.text); setPageEditCandidate(candidateDetail); setPageConflict(false); }}
-                                  disabled={documentPageLoading || Boolean(pageEditUnit) || candidateDetail.ambiguous || candidateDetail.document_review} className="rounded border px-2 py-1 text-[11px]" data-testid="page-candidate-edit">
+                                  disabled={documentPageLoading || Boolean(pageEditUnit) || candidateDetail.ambiguous || candidateDetail.document_review || pendingFormulaConfirmation} className="rounded border px-2 py-1 text-[11px]" data-testid="page-candidate-edit">
                                   {t("subjectWorkbench.pageCandidateEditAdopt")}
                                 </button>
                                 <button type="button" disabled={Boolean(pageEditUnit)} onClick={() => { setCandidateUnit(null); setCandidateDetail(null); }} className="rounded border px-2 py-1 text-[11px]" data-testid="page-candidate-keep-current">
@@ -1102,12 +1190,19 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                         className="mt-2 rounded border px-2 py-1 text-[11px]" data-testid="page-repair-mark">
                         {t(unit.repair_marked ? "subjectWorkbench.batchUnmark" : "subjectWorkbench.batchMark")}
                       </button>}
-                      {unit.status !== "empty" && unit.status !== "excluded" && unit.status !== "unknown" && (
+                      {!pendingFormulaConfirmation && unit.status !== "empty" && unit.status !== "excluded" && unit.status !== "unknown" && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           <button type="button" onClick={() => void reviewPage(unit, "confirm")} disabled={documentPageLoading || Boolean(pageEditUnit)}
                             className="rounded border px-2 py-1 text-[11px]" data-testid="page-review-confirm">
                             {t("subjectWorkbench.pageReviewConfirm")}
                           </button>
+                          {(unit.exam_comparison || unit.scope_coverage === "partial") && (
+                            <button type="button" onClick={() => void reviewPage(unit, "confirm", undefined, undefined, undefined, true)}
+                              disabled={documentPageLoading || Boolean(pageEditUnit)}
+                              className="rounded border border-amber-600 px-2 py-1 text-[11px] text-amber-800" data-testid="page-review-partial-confirm">
+                              {zh ? "明确部分确认" : "Confirm partial scope"}
+                            </button>
+                          )}
                           <button type="button" onClick={() => { setPageEditUnit(unit); setPageEditText(unit.text); setPageEditCandidate(null); }} disabled={documentPageLoading || Boolean(pageEditUnit)}
                             className="rounded border px-2 py-1 text-[11px]" data-testid="page-review-edit">
                             {t("subjectWorkbench.pageReviewEdit")}
@@ -1130,6 +1225,13 @@ export default function MaterialTextPreview({client, mode, material, item, citat
                               className="rounded bg-[var(--primary)] px-2 py-1 text-[11px] text-[var(--primary-foreground)]" data-testid="page-review-edit-save">
                               {t("subjectWorkbench.pageReviewSave")}
                             </button>
+                            {unit.exam_comparison && <button type="button"
+                              onClick={() => void reviewPage(unit, "edit_and_confirm", undefined, undefined, undefined, true)}
+                              disabled={documentPageLoading || pageConflict || candidateLoading}
+                              className="rounded border border-amber-600 px-2 py-1 text-[11px] text-amber-800"
+                              data-testid="page-review-edit-save-partial">
+                              {zh ? "保存并明确部分确认" : "Save with partial scope"}
+                            </button>}
                             <button type="button" onClick={() => { setPageEditUnit(null); setPageEditCandidate(null); setPageConflict(false); setPageEditText(""); }}
                               className="rounded border px-2 py-1 text-[11px]">{t("subjectWorkbench.cancel")}</button>
                           </div>

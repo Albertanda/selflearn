@@ -20,7 +20,7 @@ _FIGURE_MIN_AREA = 0.15
 _HEADER_Y = 0.12
 _FOOTER_Y = 0.88
 _MATH_RE = re.compile(r"(?:\$|\\frac|\\sqrt|[=^_]|∫|π|≤|≥|≠|±|[²³⁴])")
-_TABLE_RE = re.compile(r"\||\t")
+_INLINE_GROUP = re.compile(r"\([^()\n]*\)|\[[^\[\]\n]*\]|\{[^{}\n]*\}")
 _CODE_RE = re.compile(r"(?:^|\n)\s{2,}\S|```")
 _CAPTION_RE = re.compile(r"^(?:图|表|figure|table)\s*[.\-:：]?", re.I)
 
@@ -31,6 +31,25 @@ def _sha(value: Any) -> str:
 
 def _norm(value: str) -> str:
     return re.sub(r"[ \t]+", " ", (value or "").replace("\r\n", "\n")).strip()
+
+
+def _has_table_layout(text: str) -> bool:
+    """Infer columns only from separate cells. Native Office tables have their own path."""
+    if "\t" in text:
+        return True
+    if "|" not in text:
+        return False
+    widths: list[int] = []
+    for line in text.splitlines():
+        # A pipe inside P(A|B) or a function argument does not separate columns.
+        row = _INLINE_GROUP.sub("x", line).strip()
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        if len(cells) < 2 or not all(cells):
+            continue
+        if (row.startswith("|") and row.endswith("|")) or re.search(r"\s\|\s", row):
+            return True
+        widths.append(len(cells))
+    return len(widths) >= 2 and len(set(widths)) == 1
 
 
 def _kind_for_text(text: str, bbox: Sequence[float] | None, repeated: bool) -> str:
@@ -50,7 +69,7 @@ def _kind_for_text(text: str, bbox: Sequence[float] | None, repeated: bool) -> s
             return "footer"
         if y1 <= 0.22 and len(value) <= 160 and not re.search(r"[。.!?；;]", value):
             return "title"
-    if _TABLE_RE.search(value):
+    if _has_table_layout(value):
         return "table"
     if _CODE_RE.search(value):
         return "code"

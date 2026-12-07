@@ -163,6 +163,8 @@ pip install -e ".[dev]"             # server + 开发/测试工具
 pip install -e ".[all]"             # server + math-animator + dev
 ```
 
+图表、图注与化学结构的可选本地工具可在「设置 → 文档解析」查看并测试。部署方式见[本地图解工具安装说明](packaging/figure-tools.md)。
+
 `.[partners]`、`.[tutorbot]`、`.[matrix]`、`.[matrix-e2e]` 已移除；不再有伙伴/Matrix 安装面。
 
 ## 工具链

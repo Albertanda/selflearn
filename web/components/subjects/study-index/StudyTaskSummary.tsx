@@ -91,7 +91,7 @@ function problems(rows: StudyCoverageMaterial[]): StudyCoverageMaterial[] {
 }
 
 export default function StudyTaskSummary({latest, status, busy, onRetryPartial}: Props) {
-  const {t} = useTranslation();
+  const {t, i18n} = useTranslation();
   const latestSummary = latest?.coverage ?? status?.latest_job?.coverage ?? null;
   const current = status?.current_coverage;
   const historical = status?.historical_coverage;
@@ -200,6 +200,9 @@ export default function StudyTaskSummary({latest, status, busy, onRetryPartial}:
               {row.filename}: {COVERAGE_LABEL[row.state] ? t(COVERAGE_LABEL[row.state]) : row.state}
               {row.failure_code ? ` · ${row.failure_code}` : ""}
               {row.quality_reason ? ` · ${row.quality_reason}` : ""}
+              {Boolean(row.remaining_page_ranges?.length) && <span> · {i18n.language.startsWith("zh") ? "未完成页" : "Unfinished pages"} {
+                row.remaining_page_ranges?.map(([first, last]) => first === last ? first : `${first}–${last}`).join(", ")
+              }</span>}
             </span>
           ))}
         </div>

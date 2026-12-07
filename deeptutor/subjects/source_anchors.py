@@ -47,7 +47,7 @@ _FIELDS = {
     "user_edited",
 }
 _OPTIONAL_FIELDS = {"text_revision", "mapping"}
-_MAPPINGS = ("exact", "user_edited_unlocated")
+_MAPPINGS = material_text.MAPPINGS
 _VALIDITY = ("current", "stale", "source_deleted")
 _PARSER_FIELDS = ("page_idx", "page", "page_number", "page_no", "slide_idx", "slide")
 _PARSER_BASES = ("zero_based", "one_based", "unknown")
@@ -336,7 +336,7 @@ def build_anchor(
         raise _invalid("来源正文版本非法")
     user_edited = (
         bool(user_edited)
-        or block_mapping == "user_edited_unlocated"
+        or block_mapping in {"user_edited_unlocated", "quality_region"}
         or _lecture_user_edited(subject_id, record)
     )
     if HASH_RE.fullmatch(digest) is None or not revision or not material_id:
@@ -488,22 +488,28 @@ def refresh_anchor(
         return {**anchor, "validity": "stale"}
     if anchor.get("slide") is not None and block.get("slide") != anchor["slide"]:
         return {**anchor, "validity": "stale"}
+    from deeptutor.subjects import exam_rows
+    if (
+        (exam_rows.confirmed_block(block) or exam_rows.pending_block(block))
+        and not _derived_page_is_located(subject_id, record, block, anchor)
+    ):
+        return {**anchor, "validity": "stale"}
     if anchor.get("parser_position") is not None and block.get("parser_position") != anchor["parser_position"]:
         return {**anchor, "validity": "stale"}
     if anchor.get("section") is not None and block.get("section") != anchor["section"]:
         return {**anchor, "validity": "stale"}
     try:
-        actual_edited = bool(projection.get("user_edited")) or _lecture_user_edited(
-            subject_id, record
+        actual_edited = (
+            bool(projection.get("user_edited"))
+            or block.get("mapping") in {"user_edited_unlocated", "quality_region"}
+            or _lecture_user_edited(subject_id, record)
         )
         if (
             anchor_text_revision and not anchor["user_edited"] and block.get("mapping") == "exact"
-            and projection.get("parser_signature") in (
-                "courseware-v1", material_text.COURSEWARE_PUBLICATION_SIGNATURE,
-            )
+            and record.get("representation") != "cleaned_transcript"
         ):
-            # Formal courseware shares the edit revision store. Exact page anchors
-            # remain valid, including older explicitly user-edited anchors.
+            # Page adoption shares the user revision store. The revision, quote,
+            # coordinates and block mapping identify this unchanged source span.
             actual_edited = False
         if actual_edited != anchor["user_edited"]:
             return {**anchor, "validity": "stale"}
@@ -540,6 +546,238 @@ def all_current(anchors: Sequence[Mapping[str, Any]]) -> bool:
     return bool(anchors) and all(item.get("validity") == "current" for item in anchors)
 
 
+def _matches_parser_span(
+    subject_id: str, material_id: str, block: Mapping[str, Any]
+) -> bool:
+    """Verify a selected passage against the actual parser block and page."""
+    from deeptutor.subjects import material_reader
+
+    try:
+        span = _safe_char_range(block.get("source_range"))
+        if span is None:
+            return False
+        raw = material_reader.source_blocks(subject_id, material_id)
+    except (WorkbenchError, OSError, ValueError):
+        return False
+    source_id = block.get("source_block_id")
+    for source in raw.get("blocks") or []:
+        if source.get("id") == source_id and source.get("page") == block.get("page"):
+            text = str(source.get("text") or "")
+            start, end = span["start"], span["end"]
+            return end <= len(text) and text[start:end] == block["text"]
+    return False
+
+
+def _matches_page_block(block, candidates) -> bool:
+    """Match the exact restored block, rather than a nearby original page."""
+    return any(
+        all(row.get(key) == block.get(key) for key in ("id", "page", "text", "source_block_id"))
+        for row in candidates
+    )
+
+
+def _matches_local_derivation(subject_id, record, block) -> bool:
+    """Revalidate a changed span using only the referenced page's saved evidence."""
+    from deeptutor.subjects import document_local_reading, material_reader
+
+    page = block["page"]
+    text = block["text"]
+    reason = block.get("quality_reason")
+    pending = reason == "courseware_semantic_pending"
+    if pending:
+        warning = f"【教材原文待核对 · 第 {page} 页】\n"
+        if not text.startswith(warning):
+            return False
+        text = text.removeprefix(warning)
+    raw = material_reader.source_blocks(subject_id, record["material_id"])
+    page_blocks = [row for row in raw.get("blocks") or [] if row.get("page") == page]
+    if not any(row.get("id") == block.get("source_block_id") for row in page_blocks):
+        return False
+    selection = document_local_reading.select(subject_id, record, {**raw, "blocks": page_blocks})
+    choice = selection.get(page) or {}
+    if not choice or (not pending and choice.get("reason") != reason):
+        return False
+    # A policy revision can regenerate block ids. The raw block id, physical
+    # page and entire independently reproduced text remain the binding.
+    matches = [
+        row for row in choice.get("blocks") or []
+        if row.get("mapping") == "quality_region" and row.get("page") == page
+        and row.get("source_block_id") == block["source_block_id"] and row.get("text") == text
+    ]
+    return len(matches) == 1
+
+
+def _matches_confirmed_exam_row(subject_id, record, block, anchor) -> bool:
+    """Only a quote wholly within one current, archived row can open its original page."""
+    from deeptutor.subjects import exam_rows, material_pages, material_reader
+
+    span = anchor.get("char_range")
+    if not span or not exam_rows.eligible(record):
+        return False
+    mid, page = record["material_id"], anchor["page"]
+    raw = material_reader.source_blocks(subject_id, mid)
+    review = material_pages.material_reviews(subject_id, mid, record=record, projection=raw)
+    if review.get("text_revision") != anchor.get("text_revision"):
+        return False
+    entry = (review.get("pages") or {}).get(f"page:{page}") or {}
+    if entry.get("review_state") != "confirmed":
+        return False
+    matches = []
+    for row_id, decision in (entry.get("exam_decisions") or {}).items():
+        if decision.get("page") != page or decision.get("block_id") != block["id"]:
+            continue
+        applied = decision.get("applied")
+        region = exam_rows._unique_line(block["text"], applied) if applied else None
+        if region and region[0] <= span["start"] < span["end"] <= region[1]:
+            matches.append((row_id, decision))
+    if len(matches) != 1:
+        return False
+    row_id, decision = matches[0]
+    return any(
+        row["id"] == row_id and row["page"] == page
+        and any(proof in row["evidence"] for proof in decision.get("evidence") or [])
+        for row in exam_rows.readings(subject_id, record, page)
+    )
+
+
+def confirmed_exam_scope_page(subject_id, record, block, quote, text_revision) -> int | None:
+    """Revalidate one confirmed exam block against its current page scope."""
+    from deeptutor.subjects import exam_rows
+
+    page = block.get("page")
+    if (not exam_rows.confirmed_block(block) or type(page) is not int or page < 1
+            or not isinstance(quote, str) or not quote or not text_revision):
+        return None
+    text = str(block.get("text") or "")
+    start = text.find(quote)
+    if start < 0 or text.find(quote, start + 1) >= 0:
+        return None
+    anchor = {"page": page, "text_revision": text_revision,
+              "char_range": {"start": start, "end": start + len(quote)}}
+    return page if _matches_confirmed_exam_scope(subject_id, record, block, anchor) else None
+
+
+def exam_scope_page(subject_id, record, block, quote, text_revision) -> int | None:
+    """Resolve confirmed rows and unresolved hints against their live scope."""
+    from deeptutor.subjects import exam_rows
+
+    if not exam_rows.pending_block(block):
+        return confirmed_exam_scope_page(subject_id, record, block, quote, text_revision)
+    page = block.get("page")
+    if type(page) is not int or page < 1 or quote != block.get("text") or not text_revision:
+        return None
+    anchor = {"page": page, "text_revision": text_revision}
+    return page if _matches_pending_exam_scope(subject_id, record, block, anchor) else None
+
+
+def confirmed_exam_page(subject_id, record, block, quote, text_revision) -> int | None:
+    """Return a physical page for an exact citation to one confirmed exam row."""
+    page = block.get("page")
+    if block.get("mapping") != "user_edited_unlocated" or type(page) is not int or page < 1:
+        return None
+    if not isinstance(quote, str) or not quote or not text_revision:
+        return None
+    text = block["text"]
+    start = text.find(quote)
+    if start < 0 or text.find(quote, start + 1) >= 0:
+        return None
+    anchor = {
+        "page": page,
+        "text_revision": text_revision,
+        "char_range": {"start": start, "end": start + len(quote)},
+    }
+    return page if _derived_page_is_located(subject_id, record, block, anchor) else None
+
+
+def _confirmed_exam_entry(subject_id, record, page):
+    from deeptutor.subjects import material_pages, material_reader, material_text
+
+    projection = material_reader.source_blocks(subject_id, record["material_id"])
+    review = material_pages.material_reviews(
+        subject_id, record["material_id"], record=record, projection=projection
+    )
+    entry = (review.get("pages") or {}).get(f"page:{page}") or {}
+    current = material_pages.exam_scope_is_current(
+        subject_id, record, page, entry,
+        projection=projection,
+        effective=material_text.resolve_material_text(
+            subject_id, record["material_id"], record=record
+        ),
+    )
+    return entry, current
+
+
+def _matches_confirmed_exam_scope(subject_id, record, block, anchor) -> bool:
+    """A confirmed exam block can open its physical page only while its scope is current."""
+    page = anchor.get("page")
+    entry, current = _confirmed_exam_entry(subject_id, record, page)
+    scope = entry.get("review_scope") or {}
+    if (not current or entry.get("review_state") != "confirmed"
+            or anchor.get("text_revision") != scope.get("text_revision")):
+        return False
+    blocks = [row for row in entry.get("blocks") or [] if isinstance(row, Mapping)]
+    source_id = str(block.get("source_block_id") or "")
+    if source_id.startswith("exam_"):
+        # The original receipt must still decode this row; a removed or
+        # changed receipt cannot leave a precise page link behind.
+        from deeptutor.subjects import exam_rows
+        if not any(row.get("id") == source_id for row in exam_rows.readings(
+                subject_id, record, page)):
+            return False
+    return any(
+        str(row.get("id")) == str(block.get("id"))
+        and str(row.get("text")) == str(block.get("text"))
+        and row.get("page") == page
+        for row in blocks
+    )
+
+
+def _matches_pending_exam_scope(subject_id, record, block, anchor) -> bool:
+    """Pending hints may point to the page, but never to a precise verified row."""
+    page = anchor.get("page")
+    entry, current = _confirmed_exam_entry(subject_id, record, page)
+    scope = entry.get("review_scope") or {}
+    if not current or anchor.get("text_revision") != scope.get("text_revision"):
+        return False
+    source_id = str(block.get("source_block_id") or "")
+    if source_id.startswith("exam_"):
+        from deeptutor.subjects import exam_rows
+        if not any(row.get("id") == source_id for row in exam_rows.readings(
+                subject_id, record, page)):
+            return False
+    return any(
+        str(row.get("id")) == str(block.get("id"))
+        for row in entry.get("blocks") or [] if isinstance(row, Mapping)
+    )
+
+
+def _derived_page_is_located(subject_id, record, block, anchor) -> bool:
+    from deeptutor.subjects import exam_print, exam_rows
+    from deeptutor.subjects.errors import SubjectStorageError
+
+    if not record or anchor.get("page") is None or anchor.get("text_revision") is None:
+        return False
+    try:
+        if block.get("mapping") == "user_edited_unlocated":
+            return _matches_confirmed_exam_row(subject_id, record, block, anchor)
+        if block.get("mapping") != "quality_region" or not block.get("source_block_id"):
+            return False
+        reason = block.get("quality_reason")
+        if reason in {"local_fraction_repair", "local_figure_relation", "courseware_semantic_pending"}:
+            return _matches_local_derivation(subject_id, record, block)
+        if reason == "exam_print_draft":
+            draft = exam_print.printed_draft(subject_id, record, anchor["page"]) or {}
+            return _matches_page_block(block, draft.get("blocks") or [])
+        if exam_rows.confirmed_block(block):
+            return _matches_confirmed_exam_scope(subject_id, record, block, anchor)
+        if exam_rows.pending_block(block):
+            return _matches_pending_exam_scope(subject_id, record, block, anchor)
+    except (WorkbenchError, SubjectStorageError, OSError, RuntimeError, ValueError):
+        # A missing receipt or an unavailable derivation must not turn into a page hint.
+        return False
+    return False
+
+
 def resolve_anchor(subject_id: str, anchor: Mapping[str, Any]) -> dict:
     """Resolve one anchor to its actual text and a controlled material URL."""
     cache = _READ_CACHE.get() or _SourceCache()
@@ -558,6 +796,19 @@ def resolve_anchor(subject_id: str, anchor: Mapping[str, Any]) -> dict:
                 subject_id, record, current["block_id"], source_sha256=current["artifact_sha256"])
         except WorkbenchError:
             result["lesson_sources"] = []
+    if current["validity"] == "stale" and record and current.get("user_edited"):
+        from deeptutor.subjects import exam_rows
+
+        projection = cache.projection(subject_id, current["material_id"])
+        if (record.get("sha256") == current["artifact_sha256"]
+                and projection.get("text_revision") == current.get("text_revision")):
+            block = next((row for row in projection.get("blocks") or []
+                          if str(row.get("id")) == current["block_id"]), None)
+            if (exam_rows.confirmed_block(block) or exam_rows.pending_block(block)):
+                span = current.get("char_range") or {}
+                body = str(block.get("text") or "")
+                if span and body[span["start"]:span["end"]] == current["quote"]:
+                    result["url"] = f"/api/v1/subjects/{subject_id}/materials/{current['material_id']}/text-preview"
     if current["validity"] == "current":
         projection = cache.projection(subject_id, current["material_id"])
         block = next(
@@ -570,9 +821,22 @@ def resolve_anchor(subject_id: str, anchor: Mapping[str, Any]) -> dict:
                 f"/api/v1/subjects/{subject_id}/materials/"
                 f"{current['material_id']}/file"
             )
-            if current.get("user_edited"):
-                # Edited text has no physical-page coordinate; link to the same
-                # effective preview rather than a fabricated #page anchor.
+            located_source = (
+                current.get("mapping") == "quality_region"
+                and current.get("page") is not None
+                and block.get("source_block_id")
+                and (
+                    projection.get("formula_review_revision")
+                    or _matches_parser_span(subject_id, current["material_id"], block)
+                )
+            )
+            if (
+                current.get("user_edited")
+                and not located_source
+                and not _derived_page_is_located(subject_id, record, block, current)
+            ):
+                # Arbitrary edits have no trusted original coordinates. Send
+                # those citations to the corresponding effective text.
                 base_url = (
                     f"/api/v1/subjects/{subject_id}/materials/"
                     f"{current['material_id']}/text-preview"
@@ -671,6 +935,8 @@ __all__ = [
     "all_current",
     "anchor_id_for",
     "build_anchor",
+    "confirmed_exam_page",
+    "confirmed_exam_scope_page",
     "context_lines",
     "enrich_retrieval_sources",
     "refresh_anchor",

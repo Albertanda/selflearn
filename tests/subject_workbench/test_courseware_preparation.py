@@ -325,24 +325,8 @@ def test_full_page_diagram_requires_exact_source_crop_and_grounded_relations(
     async def wire(**kwargs):
         kwargs["on_wire_send"]()
         calls.append(kwargs["bbox"])
-        exhibit = diagram()
-        if kwargs["bbox"] is not None:
-            text = json.dumps(exhibit)
-        elif kind == "plain_text":
-            text = "Only source words"
-        else:
-            target = json.loads(kwargs["system_prompt_override"].split("Frozen regions: ")[1])[0]
-            if kind == "wrong_pixels":
-                target["image_sha256"] = "0" * 64
-            if kind == "labels_only":
-                exhibit["relations"] = []
-            text = json.dumps(
-                {
-                    "schema": "courseware-page-figures-v1",
-                    "transcript": "Only source words",
-                    "figures": [{**target, "exhibit": exhibit}],
-                }
-            )
+        assert kwargs["bbox"] is not None
+        text = json.dumps(diagram())
         return {
             "text": text,
             "usage_source": "provider_reported",
@@ -362,8 +346,40 @@ def test_full_page_diagram_requires_exact_source_crop_and_grounded_relations(
     ledger = budget_ledger.BudgetLedger.open(
         sid, jid, budget=repair_plan.default_budget(2, model_output_limit=4096)
     )
+    source, _ = prep.reference_pdf(sid, rec)
+    page = document_visual._pdf_page_png(source, page=1, bbox=None)[0]
+    box = [0.1, 0.1, 0.5, 0.5]
+    crop = document_visual._pdf_page_png(source, page=1, bbox=box)[0]
+    import hashlib
+
+    frozen = [{"bbox": box, "image_sha256": hashlib.sha256(crop).hexdigest()}]
+    old_prompt = prep._legacy_combined_prompt(frozen)
+    key = prep._page_key(
+        rec["sha256"], ref["fingerprint"], hashlib.sha256(page).hexdigest(), 1, old_prompt
+    )
+    item, exhibit = dict(frozen[0]), diagram()
+    if kind == "wrong_pixels":
+        item["image_sha256"] = "0" * 64
+    if kind == "labels_only":
+        exhibit["relations"] = []
+    raw = (
+        "Only source words"
+        if kind == "plain_text"
+        else json.dumps(
+            {
+                "schema": "courseware-page-figures-v1",
+                "transcript": "Only source words",
+                "figures": [{**item, "exhibit": exhibit}],
+            }
+        )
+    )
+    cache = prep._reading_path(key)
+    prep.json_store.make_directory(cache.parent)
+    prep.json_store.atomic_write_object(
+        cache, {"cache_key": key, "text": raw, "text_digest": prep._digest(raw)}
+    )
     asyncio.run(prep.run_material(sid, rec, ledger=ledger, job_id=jid))
-    assert len(calls) == 1 + additional
+    assert len(calls) == additional
     row = courseware_drafts._state(sid, mid)["pages"]["1"]
     assert row["versions"][row["latest"]]["text"] == "Only source words"
     figure = courseware_figures.read_results(sid, mid, rec["sha256"], 1)[0]
@@ -541,3 +557,250 @@ def test_figure_only_upgrade_requires_new_page_only_consent_and_retains_exhibits
     asyncio.run(up.drive())
     asyncio.run(prep.run_material(sid, rec, ledger=None, job_id="offline", enabled=False))
     assert len(requests) == 1 and page == before()["pages"]["1"]
+
+
+def test_body_priority_and_figure_queue_survive_two_restarts(
+    wb_client, wb_subject, no_worker, monkeypatch
+):
+    from deeptutor.subjects import courseware_figures, repair_plan
+    from deeptutor.subjects.learning import budget_ledger
+    from tests.subject_workbench.test_document_pairs import _pdf_bytes
+    from tests.subject_workbench.test_courseware_figures import diagram
+    import json
+
+    sid = wb_subject.subject_id
+    ref = {"profile_id": "v", "model_id": "v", "fingerprint": "ordered-test"}
+    monkeypatch.setattr(document_auto_repair, "_model_ref", lambda: ref)
+    monkeypatch.setattr(document_visual, "resolve_model_ref", lambda _: {"runtime": {}})
+    boxes = [[i / 10, 0.1, (i + 1) / 10, 0.5] for i in range(5)]
+    monkeypatch.setattr(
+        courseware_figures, "discover", lambda *a, **k: [{"bbox": b} for b in boxes]
+    )
+    calls = []
+
+    async def wire(**kw):
+        kw["on_wire_send"]()
+        calls.append((kw["page"], kw["bbox"]))
+        if kw["bbox"] is None:
+            assert kw["system_prompt_override"] == prep.PAGE_BODY_PROMPT
+        return {
+            "text": "body" if kw["bbox"] is None else json.dumps(diagram()),
+            "actual_input_tokens": 10,
+            "actual_output_tokens": 10,
+            "usage_source": "provider_reported",
+        }
+
+    monkeypatch.setattr(document_visual, "_call_vision", wire)
+    mid = _upload(
+        wb_client,
+        wb_subject,
+        [("pair.pdf", _pdf_bytes(["body", "body"]), "application/pdf")],
+        kind="ppt",
+    )[0]["material_id"]
+    jid = workbench_jobs.list_job_records(sid, kind="document_prepare")[0]["job_id"]
+    rec = material_catalog.find_material(sid, mid)[0]
+    budget = repair_plan.default_budget(1, model_output_limit=4096)
+    ledger = budget_ledger.BudgetLedger.open(sid, jid, budget=budget)
+    for _ in range(3):
+        report = asyncio.run(prep.run_material(sid, rec, ledger=ledger, job_id=jid))
+        assert set(report["page_counts"]) <= {"success", "cached"}
+        assert report["figure_counts"] == {"budget_paused": 10}
+    assert calls == [(1, None), (2, None)] and ledger.summary()["wire_calls"] == 2
+    assert len(courseware_figures.read_results(sid, mid, rec["sha256"])) == 10
+
+
+def test_crop_supplement_is_source_bound_scoped_and_unknown_is_not_resent(
+    wb_client, wb_subject, no_worker, monkeypatch
+):
+    from deeptutor.subjects import repair_plan, courseware_upgrade
+    from deeptutor.subjects.learning import budget_ledger
+    from tests.subject_workbench.test_document_pairs import _pdf_bytes
+
+    sid = wb_subject.subject_id
+    mid = _upload(
+        wb_client,
+        wb_subject,
+        [("course.pdf", _pdf_bytes(["Condition x > 0"]), "application/pdf")],
+        kind="ppt",
+    )[0]["material_id"]
+    rec = material_catalog.find_material(sid, mid)[0]
+    jid = workbench_jobs.list_job_records(sid, kind="document_prepare")[0]["job_id"]
+    ref = {"profile_id": "v", "model_id": "v", "fingerprint": "region-test"}
+    monkeypatch.setattr(document_auto_repair, "_model_ref", lambda: ref)
+    monkeypatch.setattr(document_visual, "resolve_model_ref", lambda _: {"runtime": {}})
+    targets = [
+        {
+            "source_proof": str(i) * 64,
+            "region_id": f"r{i}",
+            "bbox": [0, i / 10, 1, (i + 1) / 10],
+            "page": 1,
+            "slide_id": None,
+        }
+        for i in (1, 2, 3)
+    ]
+    monkeypatch.setattr(
+        courseware_drafts,
+        "view",
+        lambda *a: {
+            "pages": [
+                {
+                    "page": 1,
+                    "text": "Condition",
+                    "status": "success",
+                    "coverage_regions": [*targets, targets[0]],
+                }
+            ]
+        },
+    )
+    calls = []
+
+    async def wire(**kw):
+        kw["on_wire_send"]()
+        calls.append(kw["bbox"])
+        if kw["bbox"] == targets[1]["bbox"]:
+            raise TimeoutError
+        if kw["bbox"]:
+            assert kw["system_prompt_override"] == prep.REGION_TEXT_PROMPT
+            assert "Condition" not in kw["prompt_override"]
+        return {
+            "text": "x > 0" if kw["bbox"] else "Condition",
+            "actual_input_tokens": 3,
+            "actual_output_tokens": 3,
+            "usage_source": "provider_reported",
+        }
+
+    monkeypatch.setattr(document_visual, "_call_vision", wire)
+    ledger = budget_ledger.BudgetLedger.open(
+        sid, jid, budget=repair_plan.default_budget(5, model_output_limit=4096)
+    )
+    for _ in range(2):
+        asyncio.run(
+            prep.run_material(
+                sid,
+                rec,
+                ledger=ledger,
+                job_id=jid,
+                authorized_targets={(1, None)},
+                text_region_targets=targets[:2],
+            )
+        )
+    state = courseware_drafts._state(sid, mid)
+    saved = state["pages"]["1"]["evidence"]["region_transcripts"]
+    assert calls == [None, targets[0]["bbox"], targets[1]["bbox"]]
+    assert all(
+        r["pdf_sha256"] == r["source_sha256"] == rec["sha256"] and len(r["image_sha256"]) == 64
+        for r in saved
+    )
+    assert {(r["region_id"], r["status"], r["text"]) for r in saved} == {
+        ("r1", "success", "x > 0"),
+        ("r2", "unknown_delivery", ""),
+    }
+    plan = courseware_upgrade._item(sid, rec, state, None)
+    assert plan["text_region_targets"] == [targets[2]] and plan["text_region_calls"] == 1
+    assert plan["unknown_delivery"] == 1 and ledger.summary()["wire_calls"] == 3
+
+    # Losing the separate receipt must not cause the worker to silently spend
+    # again on an already delivered crop. The legitimate unknown stays on hold.
+    completed = next(r for r in saved if r["status"] == "success")
+    assert prep.verified_region_receipt(completed)
+    real_cached = prep._cached_reading
+    monkeypatch.setattr(prep, "_cached_reading", lambda path, key:
+                        None if key == completed["receipt_key"] else real_cached(path, key))
+    assert not prep.verified_region_receipt(completed)
+    outside = len(calls)
+    again = asyncio.run(prep.run_material(
+        sid, rec, ledger=ledger, job_id="swj_" + "b"*32, authorized_targets=set(),
+        text_region_targets=targets[:2],
+    ))
+    assert len(calls) == outside
+    assert again["region_counts"] == {"pending": 1, "unknown_delivery": 1}
+
+
+
+def test_legacy_figure_only_interrupted_upload_uses_its_original_parent(
+    wb_client, wb_subject, no_worker, monkeypatch
+):
+    from hashlib import sha256
+    from deeptutor.subjects import document_repair_recovery, repair_plan
+    from deeptutor.subjects.learning import budget_ledger
+    from tests.subject_workbench.test_document_pairs import _pdf_bytes
+
+    ref = {"profile_id": "vision", "model_id": "vision", "fingerprint": "legacy-bound"}
+    monkeypatch.setattr(document_auto_repair, "_model_ref", lambda: ref)
+    monkeypatch.setattr(document_visual, "resolve_model_ref", lambda _: {"runtime": {}})
+    calls = []
+
+    async def wire(**kwargs):
+        kwargs["on_wire_send"]()
+        calls.append(kwargs["system_prompt_override"])
+        return {
+            "text": "The axes have units of seconds.",
+            "usage_source": "provider_reported",
+            "actual_input_tokens": 13,
+            "actual_output_tokens": 8,
+        }
+
+    monkeypatch.setattr(document_visual, "_call_vision", wire)
+    sid = wb_subject.subject_id
+    mid = _upload(
+        wb_client,
+        wb_subject,
+        [("old.pdf", _pdf_bytes(["The axes have units of seconds."]), "application/pdf")],
+        kind="ppt",
+    )[0]["material_id"]
+    job = workbench_jobs.list_job_records(sid, kind="document_prepare")[0]
+    jid = job["job_id"]
+    rec = material_catalog.find_material(sid, mid)[0]
+    path, meta = prep.reference_pdf(sid, rec)
+    pixels = document_visual._pdf_page_png(path, page=1, bbox=None)[0]
+    ev = {
+        "pdf_sha256": meta["pdf_sha256"],
+        "physical_page": 1,
+        "image_sha256": sha256(pixels).hexdigest(),
+        "model_fingerprint": ref["fingerprint"],
+        "transcript_only_state": "required",
+        "receipt_kind": "figure_only",
+    }
+    courseware_drafts.begin(sid, rec, total_pages=1)
+    courseware_drafts.record_page(
+        sid,
+        mid,
+        source_revision=rec["revision"],
+        source_sha256=rec["sha256"],
+        physical_page=1,
+        status="failed",
+        reason="missing_page_transcript",
+        evidence=ev,
+    )
+    budget = repair_plan.default_budget(1, model_output_limit=4096)
+    ledger = budget_ledger.BudgetLedger.open(sid, jid, budget=budget)
+    old = ledger.reserve(
+        input_tokens=4096, output_tokens=4096, model_id="vision", provider_profile_id="vision"
+    )
+    ledger.mark_sent(old["attempt_id"])
+    ledger.settle(
+        old["attempt_id"],
+        status="succeeded",
+        usage={
+            "actual_input_tokens": 17,
+            "actual_output_tokens": 4,
+            "usage_source": "provider_reported",
+        },
+    )
+    workbench_jobs.update_job(
+        sid,
+        jid,
+        mutate=lambda j: {
+            **j,
+            "status": "interrupted",
+            "worker": None,
+            "metadata": {**j["metadata"], "authorized_budget": budget},
+        },
+    )
+    for _ in range(2):
+        asyncio.run(document_repair_recovery.recover_job(sid, workbench_jobs.read_job(sid, jid)))
+    after = workbench_jobs.read_job(sid, jid)["metadata"]["budget_summary"]
+    assert calls == [prep.TRANSCRIPT_ONLY_PROMPT] and after["wire_calls"] == 2
+    assert after["actual_input_tokens"] == 30 and after["actual_output_tokens"] == 12
+    row = courseware_drafts._state(sid, mid)["pages"]["1"]
+    assert row["versions"][row["latest"]]["text"] == "The axes have units of seconds."

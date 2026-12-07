@@ -1353,7 +1353,8 @@ def validate_query_result(value: Mapping[str, Any]) -> dict[str, Any]:
             item,
             path,
             ("result_id", "entity_ref", "content_parts", "citations", "completeness", "source_revision", "quality", "matched_by"),
-            ("relation_basis",),
+            ("relation_basis", "semantic_pending", "exam_pending", "exam_role",
+             "exam_answer_eligible", "pending_precision"),
         )
         quality = _obj(row["quality"], f"{path}.quality", ("risk", "review_state", "validity"), ("coverage",))
         normalized_quality: dict[str, Any] = {
@@ -1394,6 +1395,17 @@ def validate_query_result(value: Mapping[str, Any]) -> dict[str, Any]:
         }
         if basis is not None:
             result["relation_basis"] = basis
+        for key in ("semantic_pending", "exam_answer_eligible"):
+            if key in row:
+                result[key] = bool(row[key])
+        if "exam_pending" in row:
+            result["exam_pending"] = bool(row["exam_pending"])
+        if row.get("exam_role") is not None:
+            result["exam_role"] = _text(row["exam_role"], f"{path}.exam_role", maximum=32)
+        if row.get("pending_precision") is not None:
+            result["pending_precision"] = _enum(
+                row["pending_precision"], f"{path}.pending_precision", ("page", "row")
+            )
         results.append(result)
     coverage_value = obj["coverage"]
     coverage = None

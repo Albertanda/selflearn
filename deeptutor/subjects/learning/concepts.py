@@ -295,7 +295,17 @@ def run_command(
 # source evidence
 # ---------------------------------------------------------------------------
 def _block_fact_eligible(projection: Mapping[str, Any], block: Mapping[str, Any]) -> bool:
+    from deeptutor.subjects import document_block_selection, exam_rows
     from deeptutor.subjects.learning import quality_policy
+
+    if exam_rows.confirmed_block(block):
+        return True
+    if exam_rows.pending_block(block):
+        return False
+    # The page warning still describes the omitted region. Match the formal
+    # selection already consumed by indexing instead of rejecting its citation.
+    if projection.get("formal_published") and document_block_selection.is_selected_prose(block):
+        return True
 
     pages = [row for row in projection.get("quality_pages") or [] if isinstance(row, Mapping)]
     page, slide = block.get("page"), block.get("slide")
@@ -359,10 +369,14 @@ def source_ref_from_spec(subject_id: str, spec: Mapping[str, Any]) -> dict[str, 
     record, projection, block = _current_block(subject_id, material_id, block_id)
     quote = spec.get("quote")
     from deeptutor.subjects import courseware_publication
+    from deeptutor.subjects import exam_rows as _exam_rows
     if courseware_publication.guarded(block):
         # A pending reading may be cited as disputed evidence, never as a bare answer.
         if quote not in (block["text"], courseware_publication.pointer(block["text"])):
             raise _invalid("待核对材料必须一并引用各读法、证据和原页位置")
+    elif _exam_rows.pending_block(block):
+        if quote != block.get("text"):
+            raise _invalid("试卷待核证据必须同时引用读法和待核提示")
     elif not _block_fact_eligible(projection, block):
         raise _invalid("来源单元未通过事实质量门禁")
     if quote is not None and not isinstance(quote, str):
@@ -396,24 +410,45 @@ def source_ref_from_spec(subject_id: str, spec: Mapping[str, Any]) -> dict[str, 
                 supplied = contracts.validate_locator(supplied)
             except contracts.ContractViolation as exc:
                 raise _invalid(f"来源位置非法 ({exc.code})") from None
+        from deeptutor.subjects import exam_rows
+        exam_scoped = exam_rows.confirmed_block(block) or exam_rows.pending_block(block)
+        verified_exam_page = (
+            source_anchors.exam_scope_page(subject_id, record, block, quote, text_revision)
+            if exam_scoped else None
+        )
+        if exam_scoped and verified_exam_page is None and supplied != {"kind": "unlocated"}:
+            raise _invalid("试卷确认范围已变化，请重新核对")
         unlocated = block.get("mapping") == "user_edited_unlocated"
         if unlocated:
-            if supplied and supplied["kind"] not in ("unlocated", "text_range"):
+            confirmed_page = source_anchors.confirmed_exam_page(subject_id, record, block, quote, text_revision)
+            locator = {"kind": "page", "page": confirmed_page} if confirmed_page else {"kind": "unlocated"}
+            if supplied and supplied["kind"] not in ("unlocated", "text_range") and supplied != locator:
                 raise _invalid("编辑正文没有可验证的物理位置")
-            locator = {"kind": "unlocated"}
         elif supplied and supplied["kind"] in ("page", "slide"):
             kind = supplied["kind"]
             if block.get(kind) != supplied[kind]:
                 raise _invalid("来源物理位置与原文不一致")
+            if exam_scoped and kind == "page" and verified_exam_page != supplied[kind]:
+                raise _invalid("试卷确认范围已变化，不能保留精确定位")
             locator = supplied
         elif supplied and supplied["kind"] == "text_range":
             if text[supplied["start"]:supplied["end"]] != quote:
                 raise _invalid("来源字符范围与引用不一致")
             locator = supplied
+        elif supplied and supplied["kind"] == "unlocated":
+            if exam_scoped:
+                locator = ({"kind": "page", "page": verified_exam_page}
+                           if verified_exam_page else {"kind": "unlocated"})
+            else:
+                locator = supplied
         elif supplied and supplied["kind"] != "unlocated":
             raise _invalid("无法验证的来源位置")
         elif block.get("page") is not None:
-            locator = {"kind": "page", "page": block["page"]}
+            if exam_scoped:
+                locator = ({"kind": "page", "page": verified_exam_page}
+                           if verified_exam_page else {"kind": "unlocated"})
+            else:
+                locator = {"kind": "page", "page": block["page"]}
         elif block.get("slide") is not None:
             locator = {"kind": "slide", "slide": block["slide"]}
         else:
@@ -476,11 +511,30 @@ def _current_ref(subject_id: str, ref: Mapping[str, Any]) -> dict[str, Any]:
             else:
                 block = next((row for row in projection.get("blocks") or [] if str(row.get("id")) == str(ref.get("block_id"))), None)
                 quote = ref.get("quote")
-                if block is None or not _block_fact_eligible(projection, block) or (quote is not None and quote not in str(block.get("text") or "")):
+                from deeptutor.subjects import exam_rows as _exam_rows
+                if (block is None or (not _block_fact_eligible(projection, block)
+                                      and not _exam_rows.pending_block(block))
+                        or (quote is not None and quote not in str(block.get("text") or ""))):
                     state = "stale"
+                elif _exam_rows.confirmed_block(block) or _exam_rows.pending_block(block):
+                    verified = source_anchors.exam_scope_page(
+                        subject_id, record, block, quote, projection["text_revision"]
+                    )
+                    locator = ref.get("locator") or {}
+                    if verified is None or (locator.get("kind") == "page" and verified != locator.get("page")):
+                        state = "stale"
+                    if (locator.get("kind") == "text_range"
+                            and str(block.get("text") or "")[locator["start"]:locator["end"]] != quote):
+                        state = "stale"
                 elif ref.get("locator", {}).get("kind") in ("page", "slide"):
                     locator = ref["locator"]
-                    if block.get("mapping") == "user_edited_unlocated" or block.get(locator["kind"]) != locator[locator["kind"]]:
+                    kind = locator["kind"]
+                    position = block.get(kind)
+                    if block.get("mapping") == "user_edited_unlocated":
+                        position = source_anchors.confirmed_exam_page(
+                            subject_id, record, block, quote, projection["text_revision"]
+                        ) if kind == "page" else None
+                    if position != locator[kind]:
                         state = "stale"
                 elif ref.get("locator", {}).get("kind") == "text_range":
                     locator = ref["locator"]
@@ -513,7 +567,7 @@ def anchor_for_ref(subject_id: str, ref: Mapping[str, Any]) -> dict[str, Any] | 
         projected_block = dict(block)
         if isinstance(ref.get("text_revision"), str):
             projected_block["text_revision"] = ref["text_revision"]
-        if ref.get("mapping") in ("exact", "user_edited_unlocated"):
+        if ref.get("mapping") in material_text.MAPPINGS:
             projected_block["mapping"] = ref["mapping"]
         # build_anchor derives the anchor id from the text revision, so it must
         # see the stored proof fields rather than only the live block shape.

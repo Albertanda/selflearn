@@ -1,0 +1,122 @@
+import { test, expect, type Locator } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { openMaterialPreview } from "./helpers/subject-ui";
+
+test("review two independent corrections in the archived chapter 2 lesson", async ({page, request}) => {
+  test.setTimeout(180_000);
+  const fixture = process.env.COURSEWARE_SEMANTIC_REPLAY_HOME;
+  test.skip(!fixture, "Requires the offline copy of the 22-page chapter.");
+  const home = fs.realpathSync(fixture!);
+  expect(home).toMatch(/^\/tmp\/selflearn-semantic-[\w-]+$/);
+  const runtime = fs.realpathSync(process.env.S15_SOURCE_ROOT!);
+  expect(runtime).toMatch(/^\/tmp\/selflearn-s15-[\w-]+\/src$/);
+  const sid = "测试5";
+  const mid = "mat_b536fa7312335c2f97afe138ee119268";
+  const stage = process.env.S15_EVIDENCE_DIR!;
+  const run = JSON.parse(fs.readFileSync(path.join(stage, "run_state.json"), "utf8"));
+  const subjects = "data/user/workspace/subjects";
+  // Replay just the identified source variant, without loading personal settings or credentials.
+  const signature = "data/parse_cache/40/408f724717310f28/c42f3f7f808bf19c";
+  for (const relative of [path.join(subjects, sid), signature]) {
+    const dest = path.join(runtime, relative);
+    fs.mkdirSync(path.dirname(dest), {recursive:true});
+    fs.cpSync(path.join(home, relative), dest, {recursive:true});
+  }
+  const index = path.join(subjects, "index.json");
+  const old = fs.existsSync(path.join(runtime,index)) ? JSON.parse(fs.readFileSync(path.join(runtime,index),"utf8")) : [];
+  const subject = JSON.parse(fs.readFileSync(path.join(home,index),"utf8")).find((s:{id:string})=>s.id===sid);
+  fs.writeFileSync(path.join(runtime,index), JSON.stringify([...old.filter((s:{id:string})=>s.id!==sid),subject]));
+  const base = "/api/v1/subjects/"+encodeURIComponent(sid)+"/materials/"+mid+"/courseware-draft";
+  const getPage = async () => {
+    const r = await request.get(base);
+    expect(r.ok()).toBeTruthy();
+    return (await r.json()).pages[18];
+  };
+  const first = await getPage();
+  type Issue = {issue_id:string;status:string;reading:string;alternative:string};
+  const issues = first.semantic_issues as Issue[];
+  const corrected = issues.filter(i=>i.reading === "\\alpha" && i.alternative === "a");
+  expect(corrected).toHaveLength(2);
+  expect(corrected.map(i=>i.status)).toEqual(["auto_corrected","auto_corrected"]);
+  const [a,b] = corrected;
+  const status = (s:{semantic_issues:Issue[]})=>s.semantic_issues.map(i=>[i.issue_id,i.status]);
+  const expected = (statusA:string)=>issues.map(i=>[i.issue_id, i.issue_id===a.issue_id ? statusA : i.status]);
+  const origins = new Set(Object.values(run.origins).map(o=>new URL(String(o)).origin));
+  const outside:string[] = [], errors:string[] = [], writes:unknown[] = [];
+  const calls=()=>fs.readFileSync(run.logs.model,"utf8").split("\n").filter(line=>line && JSON.parse(line).method==="POST").length;
+  const initialCalls=calls();
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (["blob:","data:"].includes(url.protocol)||origins.has(url.origin)) return route.continue();
+    outside.push(url.origin);
+    return route.abort();
+  });
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("request",r=>{ if (r.method()==="PATCH" && new URL(r.url()).pathname.endsWith("/pages/19")) writes.push(r.postDataJSON().semantic_decision); });
+  await page.goto("/settings/appearance");
+  await page.getByRole("button",{name:"中文",exact:true}).first().click();
+  await page.goto("/subjects/"+encodeURIComponent(sid)+"?tab=materials");
+  const open = async () => {
+    await openMaterialPreview(page.getByTestId("material-row").filter({hasText:"1_chapter_2.pptx"}).first());
+    const draft=page.getByTestId("courseware-draft");
+    await draft.getByRole("button",{name:"下一组",exact:true}).first().click();
+    const sheet=draft.getByTestId("courseware-page-19");
+    await sheet.getByRole("button",{name:"核对详情与其他读法"}).click();
+    await expect(sheet.getByTestId("semantic-issue")).toHaveCount(issues.length);
+    return sheet;
+  };
+  const sheet = await open();
+  const issue = (sheet:Locator,i:number) => sheet.getByTestId("semantic-issue").nth(issues.findIndex(issue=>issue.issue_id===(i===0?a:b).issue_id));
+  const originalReading = issue(sheet,0).locator("p").filter({hasText:/原读法（.+）/}).first();
+  await expect(originalReading).toContainText("整页图像识别");
+  // The draft and detailed evidence load separately. Wait through the previous delayed replacement.
+  await page.waitForTimeout(3500);
+  await expect(originalReading).toContainText("整页图像识别");
+  const figure = first.figures.find((f:{image_sha256?:string})=>Boolean(f.image_sha256));
+  expect(figure).toBeDefined();
+  const provenance = sheet.getByText("核对原图来源",{exact:true}).first();
+  if (!await provenance.isVisible()) await sheet.getByText("版式提示及参考图",{exact:true}).click();
+  await provenance.click();
+  const disclosure = provenance.locator("..");
+  await expect(disclosure.locator("code")).toHaveText([figure.image_sha256,figure.source_sha256]);
+  await expect(disclosure).toContainText(figure.bbox.map((n:number)=>n.toFixed(3)).join(", "));
+  await disclosure.screenshot({path:path.join(stage,"chapter2-page19-figure-source.png")});
+  await provenance.click();
+  await issue(sheet,0).getByRole("button",{name:"对照原页",exact:true}).click();
+  const original = sheet.getByRole("img",{name:"整页原图"});
+  await expect(original).toBeVisible();
+  await expect.poll(()=>original.evaluate(i=>(i as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
+  await original.screenshot({path:path.join(stage,"chapter2-page19-original.png")});
+  await sheet.getByRole("button",{name:"收起原图",exact:true}).click();
+  const decide = async (name:string) => {
+    const receipt = page.waitForResponse(r=>r.request().method()==="PATCH" && new URL(r.url()).pathname.endsWith("/pages/19"));
+    await issue(sheet,0).getByRole("button",{name,exact:true}).click();
+    const response=await receipt;
+    expect(response.status(),await response.text()).toBe(200);
+  };
+  await decide("撤销此项，重新核对");
+  const reopened=await getPage();
+  expect(status(reopened)).toEqual(expected("pending"));
+  expect(reopened.text).not.toBe(first.text);
+  await expect(issue(sheet,0).getByRole("button",{name:"采用备选读法"})).toBeVisible();
+  await expect(issue(sheet,1)).toContainText("已根据两项证据修正");
+  await sheet.getByRole("region",{name:"逐项核对"}).scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(stage,"chapter2-page19-decisions.png")});
+  await decide("采用备选读法");
+  expect(status(await getPage())).toEqual(expected("resolved"));
+  expect((await getPage()).text).toBe(first.text);
+  await decide("撤销此项，重新核对");
+  await decide("确认原读法");
+  expect((await getPage()).text).toBe(reopened.text);
+  await page.reload();
+  const refreshed=await open();
+  await expect(issue(refreshed,0)).toContainText("已人工核对");
+  await expect(issue(refreshed,1)).toContainText("已根据两项证据修正");
+  expect(writes).toEqual(["reopen","adopt","reopen","keep"].map(action=>({issue_id:a.issue_id,action})));
+  expect(errors).toEqual([]);
+  expect(outside).toEqual([]);
+  expect(calls()).toBe(initialCalls);
+  fs.writeFileSync(path.join(stage,"semantic-browser.json"),JSON.stringify({page:19,source:"1_chapter_2.pptx",writes,
+    initial:status(first),reopened:status(reopened),refresh:status(await getPage()),model_calls:0,page_errors:errors,off_origin:outside},null,2));
+});

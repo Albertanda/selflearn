@@ -81,3 +81,13 @@ def test_inventory_read_does_not_modify_source(tmp_path):
     document_content_inventory.material_inventory("s", record["material_id"], record,
         {"blocks": [], "parse_revision": "p", "text_revision": "t"}, path=path)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+
+
+
+def test_conditional_probability_and_norms_do_not_make_prose_a_table():
+    from deeptutor.subjects import document_content_inventory as inventory
+
+    for text in ("概率 P(A|B) 非零", "Determine P(A | B).", "At equilibrium, |x| is constant."):
+        assert inventory._kind_for_text(text, None, False) != "table"
+    for text in ("X | Y", "X\tY", "|X|P(A|B)|", "X|Y\n1|2"):
+        assert inventory._kind_for_text(text, None, False) == "table"

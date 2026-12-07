@@ -240,3 +240,46 @@ def test_tampered_file_bytes_make_anchor_stale_even_if_catalog_was_not_updated(
         "original anchor text with changed bytes", encoding="utf-8"
     )
     assert source_anchors.refresh_anchor(wb_subject.subject_id, anchor)["validity"] == "stale"
+
+
+def test_restored_pdf_page_requires_reproduced_body_and_original_parser_block(monkeypatch):
+    from deeptutor.subjects import document_local_reading
+
+    original = {"id": "raw", "page": 7, "text": "Value 3\n10"}
+    unrelated = {"id": "other", "page": 8, "text": "Unrelated"}
+    block = {
+        "id": "previous-rule", "source_block_id": "raw", "page": 7,
+        "mapping": "quality_region", "quality_reason": "local_fraction_repair",
+        "text": "Value 3/10",
+    }
+    selection = {
+        7: {
+            "reason": "local_fraction_repair",
+            "blocks": [{**block, "id": "current-rule"}],
+        }
+    }
+    monkeypatch.setattr(
+        material_reader, "source_blocks",
+        lambda *args: {"status": "available", "blocks": [original, unrelated]},
+    )
+
+    def replay(_subject, _record, projection):
+        assert projection["blocks"] == [original]
+        return selection
+
+    monkeypatch.setattr(document_local_reading, "select", replay)
+    record = {"material_id": "material"}
+    anchor = {"page": 7, "text_revision": "txtrev_confirmed"}
+    prove = source_anchors._derived_page_is_located
+    assert prove("subject", record, block, anchor)
+    assert prove(
+        "subject", record,
+        {**block, "quality_reason": "courseware_semantic_pending",
+         "text": "【教材原文待核对 · 第 7 页】\n" + block["text"]},
+        anchor,
+    )
+    assert not prove("subject", record, {**block, "text": "Value 8/10"}, anchor)
+    assert not prove("subject", record, {**block, "source_block_id": "other"}, anchor)
+    assert not prove("subject", record, {**block, "quality_reason": "courseware_semantic_pending"}, anchor)
+    selection.clear()
+    assert not prove("subject", record, block, anchor)

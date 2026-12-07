@@ -40,6 +40,7 @@ import StudyResultBrowser, {
   type StudyTab,
 } from "./StudyResultBrowser";
 import StudyTaskSummary from "./StudyTaskSummary";
+import StudyExamPending from "./StudyExamPending";
 
 type Props = {
   subjectId: string;
@@ -554,6 +555,7 @@ export default function StudyIndexPanel({ subjectId, courseFilter = null, onChan
 
         <div className="mt-3">
           <StudyTaskSummary latest={latest} status={status} busy={busy} onRetryPartial={job => void retryPartial(job)} />
+          <StudyExamPending client={client} hints={status?.exam_pending} />
         </div>
 
         {(error || notice) && (

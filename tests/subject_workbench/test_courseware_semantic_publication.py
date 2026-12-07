@@ -353,3 +353,53 @@ def test_locked_publication_snapshot_reuses_sources_then_reads_current_version(m
     with concepts.publication_source_scope():
         assert concepts._current_block("A", "M", "B")[2]["text"] == "v2"
     assert reads == [("A", "M"), ("A", "M")]
+
+
+def test_partial_publication_keeps_only_selected_unreviewed_receipt_guarded(
+    wb_client, wb_subject, no_worker,
+):
+    sid, mid, rec, _ = course(wb_client, wb_subject)
+    raw = '{\n  "transcript": "chapter",\n\n  "figures": []\n}'
+    code = "literal_or_figure_receipt"
+    courseware_drafts.record_page(
+        sid, mid, source_revision=rec["revision"], source_sha256=rec["sha256"],
+        physical_page=1, text=raw, status="success",
+        evidence={"native_text": "a = 2", "image_sha256": "b" * 64, "issues": [code],
+                  "page_receipt_key": "c" * 64},
+    )
+    snap = courseware_drafts.view(sid, mid)
+    options = snap["pages"][0]["candidates"]
+    suspect = next(k for k, v in options.items() if v["text"] == raw)
+    native = next(k for k, v in options.items() if v["text"] == "a = 2")
+
+    def edit(snapshot, **fields):
+        return courseware_drafts.edit_page(sid, mid, 1, expected_revision=snapshot["revision"], **fields)
+
+    snap = edit(snap, candidate_id=native)
+    page = snap["pages"][0]
+    assert code not in page["issues"] and "receipt_ambiguity" not in page
+    snap = edit(snap, candidate_id=suspect)
+    page = snap["pages"][0]
+    assert code in page["issues"] and page["receipt_ambiguity"]["candidate_id"] == suspect
+    saved = courseware_drafts.publish(
+        sid, mid, expected_revision=snap["revision"], request_id=str(uuid.uuid4()), accept_partial=True
+    )
+    blocks = material_text.read_revision(sid, mid, saved["text_revision"])["blocks"]
+    first, = [b for b in blocks if b["page"] == 1]
+    assert pub.guarded(first) and raw in first["text"]
+    assert "presentation.pdf" in first["text"] and "代码示例" in first["text"]
+    source = study_extract.source_materials(sid, [mid])[0]
+    windows = study_extract.plan_material_windows(source["blocks"], context_window=None, max_tokens=2048)
+    reply = {"questions": [{"text": "chapter", "source_refs": [{"block_id": first["id"], "quote": "chapter"}],
+                            "source_answer": "chapter", "extraction_status": "complete"}]}
+    result = study_extract.build_material_result(sid, source, windows, {0: reply})
+    disputed = [q for q in result["questions"] if q["source_refs"][0]["page"] == 1]
+    assert disputed and all(not q.get("source_answer") for q in disputed)
+
+    snap = edit(courseware_drafts.view(sid, mid), candidate_id=suspect, resolve_symbol=True)
+    confirmed = snap["pages"][0]
+    assert confirmed["text"] == raw and code not in confirmed["issues"]
+    assert "receipt_ambiguity" not in confirmed
+    snap = edit(snap, text=raw, resolve_symbol=True)
+    manual = snap["pages"][0]
+    assert manual["text"] == raw and code not in manual["issues"] and "receipt_ambiguity" not in manual

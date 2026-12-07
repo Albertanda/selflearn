@@ -20,7 +20,9 @@ FILES = ("study_index.json", "study_index_requests.json",
          "knowledge_points.json", "learning/sl05_knowledge.json",
          "material_pages.json", "subject_text_state.json", "subject_text_requests.json",
          "document_page_marks.json")
+TEXTBOOK_FILES = ("subject_text_state.json", "subject_text_requests.json")
 QUALITY_FILES = ("subject_text_state.json", "subject_text_requests.json", "learning_work/material_quality_candidates.json")
+FIGURE_FILES = ("subject_text_state.json", "subject_text_requests.json", "learning_work/teaching_figure_decisions.json")
 _WRITERS = ContextVar("study_publication_writer", default=frozenset())
 logger = logging.getLogger(__name__)
 
@@ -62,7 +64,7 @@ def recover_pending(subject_id):
         row = json.loads(raw)
         files = row["files"]
         if (set(row) != {"version", "files", "checksum"} or row["version"] != 1
-                or set(files) not in (set(FILES), set(FILES[:7]), set(FILES[:4]), set(QUALITY_FILES)) or row["checksum"] != _checksum(files)):
+                or set(files) not in (set(FILES), set(FILES[:7]), set(FILES[:4]), set(QUALITY_FILES), set(FIGURE_FILES), set(TEXTBOOK_FILES)) or row["checksum"] != _checksum(files)):
             raise ValueError("invalid publication recovery record")
         # Validate all saved bodies before overwriting any destination.
         values = {}
@@ -101,13 +103,21 @@ def recover_pending(subject_id):
 
 
 @contextmanager
-def transaction(subject_id, *, material_quality=False):
+def transaction(subject_id, *, material_quality=False, teaching_figures=False, textbook=False):
     """Run inside the subject lock, never expose a partially published state."""
     if subject_id in _WRITERS.get():
         yield
         return
     recover_pending(subject_id)
-    files = {name: json_store._read_text(_path(subject_id, name)) for name in (QUALITY_FILES if material_quality else FILES)}
+    if textbook:
+        paths = TEXTBOOK_FILES
+    elif teaching_figures:
+        paths = FIGURE_FILES
+    elif material_quality:
+        paths = QUALITY_FILES
+    else:
+        paths = FILES
+    files = {name: json_store._read_text(_path(subject_id, name)) for name in paths}
     journal = _path(subject_id, JOURNAL_FILE)
     json_store.make_directory(journal.parent)
     json_store.atomic_write_object(journal, {"version": 1, "files": files, "checksum": _checksum(files)})

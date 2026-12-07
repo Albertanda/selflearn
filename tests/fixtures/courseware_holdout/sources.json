@@ -1,0 +1,338 @@
+{
+  "calculus": [
+    [
+      "A constrained integral",
+      [
+        "Use J = ∫ f(x) dx  for 0 ≤ x ≤ 2.",
+        "The endpoint x = 2 is included.",
+        "The estimate applies only when f is continuous."
+      ]
+    ],
+    [
+      "A one-sided bound",
+      [
+        "Choose 0 < h ≤ 0.25.",
+        "D = [u(t+h) − u(t)] / h",
+        "Do not replace the upper bound with 0.5."
+      ]
+    ],
+    [
+      "A labelled family",
+      [
+        "Horizontal axis: time (s). Vertical axis: response.",
+        "The key below defines the two teaching curves."
+      ],
+      {
+        "kind": "graph",
+        "labels": [
+          "A(t) = t",
+          "B(t) = t²"
+        ]
+      }
+    ]
+  ],
+  "chemistry": [
+    [
+      "Dilution ledger",
+      [
+        "The stock solution is diluted to a final volume of 250 mL.",
+        "Add solvent until the calibration mark is reached."
+      ],
+      {
+        "kind": "table",
+        "rows": [
+          [
+            "Aliquot",
+            "Stock",
+            "Final"
+          ],
+          [
+            "5.0 mL",
+            "0.20 mol/L",
+            "250 mL"
+          ],
+          [
+            "10.0 mL",
+            "0.10 mol/L",
+            "250 mL"
+          ]
+        ]
+      }
+    ],
+    [
+      "A chain fragment",
+      [
+        "The central carbon carries the oxygen substituent.",
+        "Read the atom labels and bond order shown below."
+      ],
+      {
+        "kind": "bonds",
+        "labels": [
+          "C",
+          "C",
+          "O"
+        ],
+        "large": true
+      }
+    ],
+    [
+      "离子迁移记录",
+      [
+        "氯离子移向正极。",
+        "温度保持在二十五摄氏度，反应时间为七分钟。"
+      ],
+      {
+        "kind": "raster"
+      }
+    ]
+  ],
+  "mechanics": [
+    [
+      "Two projected views",
+      [
+        "Dimension callouts are in millimetres."
+      ],
+      {
+        "kind": "views",
+        "labels": [
+          "Front",
+          "Top"
+        ],
+        "dim": [
+          "40 mm",
+          "12 mm"
+        ]
+      }
+    ],
+    [
+      "Elastic limit",
+      [
+        "The reading is valid only for loads below 42 N.",
+        "Above this threshold, unload the assembly before recalibration."
+      ],
+      {
+        "kind": "raster"
+      }
+    ],
+    [
+      "Reference direction",
+      [
+        "Positive rotation is counterclockwise in the front view.",
+        "The top view alone does not determine the tilt."
+      ]
+    ]
+  ],
+  "ecology": [
+    [
+      "Sampling record",
+      [
+        "Reported counts refer to equal area plots."
+      ],
+      {
+        "kind": "table",
+        "rows": [
+          [
+            "Plot",
+            "Spring",
+            "Autumn"
+          ],
+          [
+            "East",
+            "17",
+            "23"
+          ],
+          [
+            "West",
+            "31",
+            "19"
+          ]
+        ]
+      }
+    ],
+    [
+      "A habitat transect",
+      [
+        "Square markers indicate canopy cover.",
+        "The dashed line marks the fixed 30 m transect."
+      ],
+      {
+        "kind": "raster"
+      }
+    ],
+    [
+      "现场笔记",
+      [
+        "记录的是样方内的株数，单位为株。",
+        "样方之外的幼苗不计入总数。"
+      ]
+    ]
+  ],
+  "history": [
+    [
+      "Archive note",
+      [
+        "The label dates the copy to 1912.",
+        "The date of the original drawing is unknown."
+      ],
+      {
+        "kind": "raster"
+      }
+    ],
+    [
+      "史料题注",
+      [
+        "图一为港口仓库的示意图。",
+        "记录写明用途为存粮，作者姓名未载。"
+      ]
+    ],
+    [
+      "Two document dates",
+      [
+        "Both strings below are transcription dates."
+      ],
+      {
+        "kind": "table",
+        "rows": [
+          [
+            "Document",
+            "Draft",
+            "Signed"
+          ],
+          [
+            "Ledger A",
+            "1874",
+            "1878"
+          ],
+          [
+            "Ledger B",
+            "1891",
+            "1893"
+          ]
+        ]
+      }
+    ]
+  ],
+  "statistics": [
+    [
+      "Interval convention",
+      [
+        "The class interval is [10, 20).",
+        "An observation of exactly 20 goes into the next class."
+      ]
+    ],
+    [
+      "Trial counts",
+      [
+        "Counts are observations, not percentages."
+      ],
+      {
+        "kind": "table",
+        "rows": [
+          [
+            "Group",
+            "Before",
+            "After"
+          ],
+          [
+            "Blue",
+            "21",
+            "13"
+          ],
+          [
+            "Red",
+            "12",
+            "28"
+          ]
+        ]
+      }
+    ],
+    [
+      "Group legend",
+      [
+        "Horizontal axis: week. Vertical axis: sample mean."
+      ],
+      {
+        "kind": "graph",
+        "labels": [
+          "Control",
+          "Treatment"
+        ]
+      }
+    ]
+  ],
+  "computing": [
+    [
+      "A short guard",
+      [
+        "if attempts >= 3:",
+        "    return WAIT",
+        "return RETRY"
+      ],
+      {
+        "kind": "code"
+      }
+    ],
+    [
+      "Protocol appendix",
+      [
+        "The acknowledgement field is 16 bits wide.",
+        "A missing acknowledgement is recorded as unknown."
+      ],
+      {
+        "kind": "raster"
+      }
+    ],
+    [
+      "排序规则",
+      [
+        "先按成绩降序排列。",
+        "分数相同的记录按编号升序排列。"
+      ]
+    ]
+  ],
+  "geoscience": [
+    [
+      "Geological section",
+      [
+        "Contour labels are in metres above the datum.",
+        "The dashed boundary marks the clay layer."
+      ],
+      {
+        "kind": "raster"
+      }
+    ],
+    [
+      "Field stations",
+      [
+        "Elevations use the same surveyed datum."
+      ],
+      {
+        "kind": "table",
+        "rows": [
+          [
+            "Station",
+            "Distance",
+            "Elevation"
+          ],
+          [
+            "R1",
+            "5 km",
+            "225 m"
+          ],
+          [
+            "R2",
+            "9 km",
+            "182 m"
+          ]
+        ]
+      }
+    ],
+    [
+      "等高线读图",
+      [
+        "相邻等高线高差为二十米。",
+        "图中未标注绝对年代。"
+      ]
+    ]
+  ]
+}

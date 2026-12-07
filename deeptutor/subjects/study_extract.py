@@ -15,7 +15,7 @@ import json
 import re
 from typing import Any, Mapping, Sequence
 
-from deeptutor.subjects import material_catalog
+from deeptutor.subjects import exam_rows, material_catalog
 from deeptutor.subjects.learning import contracts, quality_policy
 from deeptutor.subjects.workbench_errors import WorkbenchCode, WorkbenchError
 
@@ -188,6 +188,7 @@ def _supported(record: Mapping[str, Any]) -> tuple[bool, str]:
 
 
 def _copy_block(record: Mapping[str, Any], block: Mapping[str, Any]) -> dict:
+
     text = block.get("text")
     block_id = block.get("id")
     if not isinstance(text, str) or not text or not isinstance(block_id, str) or not block_id:
@@ -213,7 +214,53 @@ def _copy_block(record: Mapping[str, Any], block: Mapping[str, Any]) -> dict:
         if isinstance(block.get("source_range"), dict)
         else None,
         "mapping": str(block.get("mapping") or "exact"),
+        "exam_pending": exam_rows.pending_block(block),
+        "exam_role": exam_rows.block_role(block) if exam_rows.confirmed_block(block) else None,
+        "exam_answer_eligible": exam_rows.answer_capable_block(block),
     }
+
+
+def index_blocks(subject_id: str, record: Mapping[str, Any], projection: Mapping[str, Any]) -> list[dict]:
+    """Freeze exactly the same reviewed page blocks at planning and publication."""
+    from deeptutor.subjects import material_pages, material_reader, material_text
+
+    mid = str(record["material_id"])
+    pointer = material_text.read_state(subject_id)["materials"].get(mid)
+    raw_projection = material_reader.source_blocks(subject_id, mid)
+    reviewed = material_pages.index_page_blocks(
+        subject_id, record, projection=raw_projection,
+        effective=projection, has_pointer=pointer is not None and material_text._pointer_matches(pointer, record),
+    )
+    exam_pages = (
+        material_pages.material_reviews(subject_id, mid, record=record, projection=raw_projection).get("pages") or {}
+        if exam_rows.eligible(record) else {}
+    )
+    effective_by_id = {
+        str(block.get("id")): block for block in projection.get("blocks") or []
+        if isinstance(block, Mapping)
+    }
+    rows = []
+    for block in (reviewed if reviewed is not None else projection.get("blocks") or []):
+        merged = dict(block)
+        current = effective_by_id.get(str(block.get("id")))
+        if current is not None:
+            # Page review deliberately stores concise edit blocks.  The
+            # effective revision is the authority for source mapping and
+            # coordinates; otherwise a later anchor would be born stale.
+            for key in ("source_block_id", "source_range", "char_range",
+                        "quality_status", "quality_reason", "mapping", "parser_position"):
+                if key in current:
+                    merged[key] = current[key]
+        current_block = _copy_block(record, merged)
+        page_review = exam_pages.get(f"page:{merged.get('page')}") or {}
+        if exam_rows.confirmed_block(merged) or exam_rows.pending_block(merged) or page_review.get("exam_row_review"):
+            scope = page_review.get("review_scope") or {}
+            label = (scope.get("block_questions") or {}).get(str(merged.get("id")))
+            current_block.update(exam_managed=True, exam_scope_id=scope.get("scope_id"), exam_question=label)
+        rows.append({**current_block,
+                     "text_revision": str(projection.get("text_revision") or ""),
+                     "effective_text_signature": str(projection.get("effective_text_signature") or "")})
+    return rows
 
 
 def source_materials(subject_id: str, material_ids: Sequence[str] | None) -> list[dict]:
@@ -255,16 +302,7 @@ def source_materials(subject_id: str, material_ids: Sequence[str] | None) -> lis
             )
             item["text_origin"] = str(projection.get("origin") or "unavailable")
             if projection.get("status") == "available":
-                text_revision = item["text_revision"]
-                signature = item["effective_text_signature"]
-                item["blocks"] = [
-                    {
-                        **_copy_block(record, block),
-                        "text_revision": text_revision,
-                        "effective_text_signature": signature,
-                    }
-                    for block in projection.get("blocks") or []
-                ]
+                item["blocks"] = index_blocks(subject_id, record, projection)
                 item["preparation_quality"] = str(projection.get("quality") or "complete")
                 item["preparation_reason"] = str(projection.get("quality_reason") or "")
                 if record.get("representation") == "lecture_signals":
@@ -278,21 +316,6 @@ def source_materials(subject_id: str, material_ids: Sequence[str] | None) -> lis
                     dict(row) for row in projection.get("quality_pages") or [] if isinstance(row, Mapping)
                 ]
                 item["quality_signature"] = str(projection.get("quality_signature") or "")
-                from deeptutor.subjects import material_pages, material_reader
-                from deeptutor.subjects import material_text as _material_text
-
-                pointer = _material_text.read_state(subject_id)["materials"].get(str(record["material_id"]))
-                has_pointer = pointer is not None and _material_text._pointer_matches(pointer, record)
-                page_blocks = material_pages.index_page_blocks(
-                    subject_id, record, projection=material_reader.source_blocks(subject_id, str(record["material_id"])), effective=projection,
-                    has_pointer=has_pointer,
-                )
-                if page_blocks is not None:
-                    item["blocks"] = [
-                        {**_copy_block(record, block), "text_revision": text_revision,
-                         "effective_text_signature": signature}
-                        for block in page_blocks
-                    ]
             else:
                 item["supported"] = False
                 item["unsupported_reason"] = "no_existing_parse_or_text"
@@ -310,7 +333,12 @@ def _prompt_for_window(window: Mapping[str, Any]) -> str:
         for row in window.get("context") or []
     ]
     blocks = [
-        {"id": row["id"], "text": row["text"], "page": row.get("page"), "slide": row.get("slide")}
+        {
+            "id": row["id"], "text": row["text"], "page": row.get("page"), "slide": row.get("slide"),
+            **({"exam_question": row.get("exam_question"), "exam_role": row.get("exam_role"),
+                "exam_answer_eligible": bool(row.get("exam_answer_eligible"))}
+               if row.get("exam_managed") else {}),
+        }
         for row in window.get("blocks") or []
     ]
     prompt = (
@@ -319,6 +347,11 @@ def _prompt_for_window(window: Mapping[str, Any]) -> str:
         "SOURCE_BLOCKS_JSON（只能引用这些块）：\n"
         f"{json.dumps(blocks, ensure_ascii=False, separators=(',', ':'))}"
     )
+    if any(row.get("exam_managed") for row in window.get("blocks") or []):
+        prompt += (
+            "\n已核对试卷按 exam_question 归属。题目正文引用题干、子问及选项。"
+            "若填写原卷答案，source_refs 同时引用该题题干和 exam_answer_eligible 对应的答案原句。"
+        )
     feedback = window.get("_feedback")
     if isinstance(feedback, str) and feedback:
         prompt += f"\n\nPREVIOUS_ATTEMPT_VALIDATION_FEEDBACK:\n{feedback[:2000]}"
@@ -455,14 +488,25 @@ def plan_jobs(
             quality = (physical.get(key, {}) if physical else
                        quality_policy.logical_block_quality(source.get("preparation_quality", "complete"), block))
             eligible = contracts.is_fact_eligible(quality)
-            if not eligible:
+            # P0-A selected fragments are server-produced from a source-bound
+            # visual/text warning. They remain warning-qualified, but must be
+            # usable by the learning plan; the page warning is retained by the
+            # projection and citations.
+            selected_region = block.get("mapping") == "quality_region"
+            if exam_rows.pending_block(block):
+                # A pending exam hint is a retrievable warning, not a source
+                # fact for study extraction.  Index it separately so a model
+                # cannot turn an unadopted reading into a learning fact.
+                blocked.add(key)
+                continue
+            if not eligible and not selected_region:
                 blocked.add(key)
             override = (allow_quality_review and quality.get("validity") == "current"
                         and quality.get("processing") == "processed"
                         and quality.get("review_state") != "rejected")
             # A formally published disputed block is evidence of uncertainty. Its
             # complete qualification is retained by the material-result builder.
-            if eligible or override or courseware_publication.guarded(block):
+            if eligible or selected_region or override or courseware_publication.guarded(block):
                 eligible_blocks.append(block)
         item["planning_blocks"] = len(eligible_blocks)
         item["blocked_pages"] = sorted(n for kind, n in blocked if kind == "page")
@@ -550,8 +594,11 @@ def window_digest(plan: Mapping[str, Any]) -> str:
 
 def _exact_quote(block: Mapping[str, Any], quote: Any) -> str:
     value = _bounded_text(quote, "quote", maximum=MAX_QUOTE)
-    if value not in str(block.get("text") or ""):
+    raw_text = str(block.get("text") or "")
+    if value not in raw_text:
         raise ExtractionError("quote is not an exact source substring", rule="evidence.quote_exact")
+    if block.get("exam_pending") and value != raw_text:
+        raise ExtractionError("quote omits the exam review warning", rule="evidence.exam_warning")
     return value
 
 
@@ -569,6 +616,11 @@ def _question_text_from_refs(refs: Sequence[Mapping[str, str]]) -> str:
         if len(text) <= MAX_QUESTION_TEXT:
             return text
     raise ExtractionError("question text is too long")
+
+
+def _exam_question_identity(block):
+    identity = tuple(block.get(key) for key in ("material_id", "page", "exam_scope_id", "exam_question"))
+    return identity if all(identity) else None
 
 
 def validate_extraction_payload(
@@ -747,11 +799,19 @@ def validate_extraction_payload(
             raise ExtractionError("complete question cannot have missing parts", rule="schema.question_fields")
 
         text = _bounded_text(row.get("text"), "question text", maximum=MAX_QUESTION_TEXT)
+        all_refs = [*refs, *conditions, *(ref for child in subquestions for ref in child["source_refs"])]
+        ref_blocks = [block_by_id[ref["block_id"]] for ref in all_refs]
+        exam_managed = any(
+            block.get("exam_managed") or block.get("exam_role") is not None for block in ref_blocks
+        )
+        statement_refs = [
+            ref for ref in refs
+            if block_by_id[ref["block_id"]].get("exam_role") in {"stem", "subquestion", "choice"}
+        ]
         expected_texts = {
-            "\n".join(ref["quote"] for ref in refs),
-            "".join(ref["quote"] for ref in refs),
-            " ".join(ref["quote"] for ref in refs),
-            "\n\n".join(ref["quote"] for ref in refs),
+            separator.join(ref["quote"] for ref in choice)
+            for choice in (refs, statement_refs) if choice
+            for separator in ("\n", "", " ", "\n\n")
         }
         if text not in expected_texts:
             raise ExtractionError("question text is not an exact ordered concatenation of its source refs", rule="evidence.question_text")
@@ -772,6 +832,34 @@ def validate_extraction_payload(
             analysis = _bounded_text(analysis, "source_analysis", maximum=32_000)
             if analysis not in aggregated_text:
                 raise ExtractionError("source_analysis is not present in the source window", rule="evidence.analysis_exact")
+        if any(block.get("exam_pending") for block in ref_blocks):
+            # Pending exam hints are context only.  Never persist a derived
+            # answer or analysis from them, even if the model repeats text.
+            answer = None
+            analysis = None
+            status = "incomplete"
+        elif exam_managed:
+            identities = {_exam_question_identity(block) for block in ref_blocks}
+            identity = next(iter(identities)) if len(identities) == 1 else None
+            bound = bool(identity and any(
+                block_by_id[ref["block_id"]].get("exam_role") == "stem" for ref in statement_refs
+            ) and (not number or exam_rows._question_label(number) == identity[-1]))
+            if statement_refs:
+                text = _question_text_from_refs(statement_refs)
+            if answer is not None and not (bound and any(
+                block_by_id[ref["block_id"]].get("exam_answer_eligible") and answer in ref["quote"]
+                for ref in refs
+            )):
+                answer = None
+                status = "incomplete"
+            if analysis is not None and not (bound and any(
+                block_by_id[ref["block_id"]].get("exam_role") == "working"
+                and not exam_rows._contains_cancellation(block_by_id[ref["block_id"]].get("text"))
+                and analysis in ref["quote"]
+                for ref in refs
+            )):
+                analysis = None
+                status = "incomplete"
         questions.append(
             {
                 "number": number,
@@ -1294,8 +1382,11 @@ def build_material_result(
                 "subquestions": list(row.get("subquestions") or []),
             }
             prior = questions.get(previous_question_id or "")
-            if (prior and any(courseware_publication.guarded(block_by_id.get(r["block_id"], {}))
-                              for r in [*prior["source_refs"], *anchors])):
+            if (prior and any(
+                courseware_publication.guarded(block_by_id.get(r["block_id"], {}))
+                or block_by_id.get(r["block_id"], {}).get("exam_managed")
+                for r in [*prior["source_refs"], *anchors]
+            )):
                 prior = None  # Never inherit a single answer from an adjacent continuation.
             if prior and index == previous_window + 1 and re.match(r"^[（(]续[）)]", str(row["text"])):
                 last = prior["source_refs"][-1]

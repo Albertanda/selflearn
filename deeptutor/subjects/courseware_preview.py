@@ -6,6 +6,27 @@ from deeptutor.subjects.workbench_errors import WorkbenchCode, WorkbenchError
 PAGE_SIZE = 10
 
 
+def continuous_readings(row, source):
+    """A complete same-page alternative, kept separate from the selected draft's gap."""
+    if not source or not any(r.get("kind") == "image" for r in row.get("reading_regions", [])):
+        return []
+    identifiers = []
+    for cid, candidate in row.get("candidates", {}).items():
+        proof = candidate.get("evidence") or {}
+        text = candidate.get("text", "")
+        if (
+            cid != row.get("selected")
+            and candidate.get("method") == "reference_reading"
+            and proof.get("source_sha256") == source and proof.get("page") == row["page"]
+            and row.get("slide_id") and proof.get("slide_id") == row["slide_id"]
+            and proof.get("pdf_sha256") and proof.get("artifact_sha256")
+            and not proof.get("bbox") and text.strip() and text != row.get("text")
+            and len([p for p in text.split("\n\n") if p.strip()]) >= 2
+        ):
+            identifiers.append(cid)
+    return identifiers
+
+
 def page_window(snap, offset, pending_only):
     rows = [p for p in snap["pages"] if not pending_only or p["issues"]]
     last_offset = max(0, (len(rows) - 1) // PAGE_SIZE * PAGE_SIZE)
@@ -23,7 +44,11 @@ def page_window(snap, offset, pending_only):
     return {
         "revision": snap["revision"],
         "offset": offset,
-        "pages": [{k: p[k] for k in fields if k in p} for p in rows[offset : offset + PAGE_SIZE]],
+        "pages": [
+            {**{k: p[k] for k in fields if k in p},
+             "continuous_readings": continuous_readings(p, snap.get("source_sha256"))}
+            for p in rows[offset : offset + PAGE_SIZE]
+        ],
     }
 
 
@@ -40,6 +65,7 @@ def summary(snap, *, include_window=False, offset=0, pending_only=False):
                 "total_pages",
                 "presentation",
                 "layout_reference",
+                "comparison_reference",
                 "preparation_error",
                 "published_revision",
             )
@@ -109,4 +135,5 @@ def details(snap, page):
         },
         "revision": snap["revision"],
         "semantic_issues": row.get("semantic_issues", []),
+        "content_regions": row.get("content_regions", []),
     }

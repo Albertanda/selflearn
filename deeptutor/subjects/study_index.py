@@ -20,6 +20,7 @@ from deeptutor.subjects import (
     json_store,
     knowledge_points,
     material_catalog,
+    material_pages,
     material_text,
     source_anchors,
     source_preparation,
@@ -223,6 +224,19 @@ def _latest_study_job(subject_id: str) -> dict | None:
     return jobs[0] if jobs else None
 
 
+def _remaining_page_ranges(windows, completed_roots):
+    """Physical pages whose extraction still has an unfinished root window."""
+    pages = sorted({b["page"] for w in windows if w.get("index") not in completed_roots
+                    for b in w.get("blocks", []) if type(b.get("page")) is int})
+    ranges = []
+    for page in pages:
+        if ranges and page == ranges[-1][1] + 1:
+            ranges[-1][1] = page
+        else:
+            ranges.append([page, page])
+    return ranges
+
+
 def _summary_from_materials(
     rows: Sequence[Mapping[str, Any]], *, scope: str | None = None
 ) -> dict:
@@ -330,6 +344,7 @@ def _material_coverage(
                 "text_origin": str(source.get("text_origin") or ""),
                 "text_user_edited": bool(source.get("text_origin") == "user_edit"),
                 "state": state,
+                "remaining_page_ranges": _remaining_page_ranges(windows, outputs.get(material_id) or {}),
                 "windows_total": len(windows),
                 "windows_successful": succeeded_roots,
                 "windows_attempted": attempted_roots,
@@ -674,6 +689,7 @@ def get_status(subject_id: str) -> dict:
             "preparation": _preparation_status(latest),
             "preparation_limits": preparation_limits,
             "question_links_revision": _question_links_revision(subject_id),
+            "exam_pending": material_pages.exam_pending_hints(subject_id),
         }
     relations = _all_relations(index, subject_id)
     current_rows, _excluded = _current_learning_records(subject_id)
@@ -725,6 +741,7 @@ def get_status(subject_id: str) -> dict:
         "preparation": _preparation_status(latest),
         "preparation_limits": preparation_limits,
         "question_links_revision": _question_links_revision(subject_id),
+        "exam_pending": material_pages.exam_pending_hints(subject_id, published_ids),
         "updated_at": index["updated_at"],
         "strategy": index["strategy"],
     }
@@ -794,6 +811,10 @@ def _question_public(subject_id: str, row: Mapping[str, Any]) -> dict:
         anchors = source_anchors.refresh_anchors(subject_id, stored)
     except Exception:
         anchors = [{**item, "validity": "stale"} for item in stored]
+    scoped_stale = (
+        any(str(ref.get("block_id") or "").startswith(("exam_", "printed_")) for ref in stored)
+        and not source_anchors.all_current(anchors)
+    )
     return {
         "question_id": str(row.get("question_id") or ""),
         "subject_id": str(row.get("subject_id") or ""),
@@ -805,9 +826,9 @@ def _question_public(subject_id: str, row: Mapping[str, Any]) -> dict:
         "question_type": row.get("question_type"),
         "concept_ids": [str(item) for item in row.get("concept_ids") or []],
         "source_refs": anchors,
-        "extraction_status": str(row.get("extraction_status") or "incomplete"),
-        "source_answer": row.get("source_answer"),
-        "source_analysis": row.get("source_analysis"),
+        "extraction_status": "incomplete" if scoped_stale else str(row.get("extraction_status") or "incomplete"),
+        "source_answer": None if scoped_stale else row.get("source_answer"),
+        "source_analysis": None if scoped_stale else row.get("source_analysis"),
     }
 
 
@@ -1152,7 +1173,12 @@ def get_question_detail(subject_id: str, question_id: str) -> dict:
         "question": _question_public(subject_id, row),
         "revision": index["revision"],
         "question_links_revision": _question_links_revision(subject_id),
-        "source_material": _source_material_facts(subject_id, str(row.get("material_id") or "")),
+        "source_material": {
+            **_source_material_facts(subject_id, str(row.get("material_id") or "")),
+            "exam_pending": material_pages.exam_pending_hints(
+                subject_id, [str(row.get("material_id") or "")]
+            ),
+        },
         "concepts": concepts,
         "related_questions": related,
         "exam_signals": signals,
@@ -3183,17 +3209,7 @@ def _verify_sources(subject_id: str, source_set: Sequence[Mapping[str, Any]], *,
                 raise WorkbenchError(WorkbenchCode.SOURCE_CHANGED)
         planned = next((row for row in plan_sources if row.get("material_id") == item["material_id"]), None)
         if planned is not None and planned.get("supported"):
-            current_blocks = [study_extract._copy_block(record, block) for block in projection.get("blocks") or []]
-            current_blocks = [
-                {
-                    **block,
-                    "text_revision": str(projection.get("text_revision") or ""),
-                    "effective_text_signature": str(
-                        projection.get("effective_text_signature") or ""
-                    ),
-                }
-                for block in current_blocks
-            ]
+            current_blocks = study_extract.index_blocks(subject_id, record, projection)
             if projection.get("status") != "available" or current_blocks != planned.get("blocks"):
                 raise WorkbenchError(WorkbenchCode.SOURCE_CHANGED)
 

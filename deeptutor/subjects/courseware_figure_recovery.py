@@ -1,10 +1,9 @@
-"""Replay only exact, delivered crop receipts previously decoded as empty figures."""
+"""Revalidate exact delivered crop receipts whose observations or bindings were lost."""
 
 from __future__ import annotations
 
 from collections import Counter
 import hashlib
-import re
 
 from deeptutor.subjects import courseware_figures as figures
 from deeptutor.subjects import courseware_preparation as prep
@@ -14,13 +13,18 @@ from deeptutor.subjects.workbench_errors import WorkbenchCode, WorkbenchError
 
 
 def _discarded(item):
-    return (
-        item.get("status") == "partial"
-        and item.get("kind") == "unknown"
+    if item.get("status") != "partial" or item.get("delivery_status") not in {"success", "cached"}:
+        return False
+    issues = set(item.get("uncertainties", []))
+    empty = (
+        item.get("kind") == "unknown"
         and not any(item.get(k) for k in ("objects", "relations", "values", "captions"))
-        and "missing_or_invalid_objects" in item.get("uncertainties", [])
-        and item.get("delivery_status") in {"success", "cached"}
+        and "missing_or_invalid_objects" in issues
     )
+    lost_association = item.get("decoder_version", 0) < figures.RELATION_DECODER_VERSION and bool(
+        issues & {"unsupported_object", "unsupported_relation"}
+    )
+    return empty or lost_association
 
 
 def _replacement(sha, row, refs, item):
@@ -39,7 +43,9 @@ def _replacement(sha, row, refs, item):
         or not item.get("image_sha256")
     ):
         return None, "source_evidence_changed"
-    for prompt in (figures.LEGACY_FIGURE_PROMPT, figures.FIGURE_PROMPT):
+    hits = []
+    expected_key = (item.get("recovered_receipt") or {}).get("cache_key")
+    for prompt in (figures.FIGURE_PROMPT, figures.LEGACY_FIGURE_PROMPT):
         key = prep._digest(
             [
                 sha,
@@ -51,40 +57,51 @@ def _replacement(sha, row, refs, item):
                 "no-reasoning-v2",
             ]
         )
+        if expected_key and key != expected_key:
+            continue
         hit = prep._cached_reading(prep._reading_path(key), key)
         if hit is None:
             continue
         status, raw, reason = hit
         if status != "cached":
             return None, reason or status
-        decoded, issue = figures.decode_exhibit_result(raw)
-        if issue:
-            return None, issue
-        replacement = figures.validate_reply(
-            decoded,
-            source_sha256=sha,
-            page=n,
-            bbox=item["bbox"],
-            slide_id=slide,
-            image_sha256=item["image_sha256"],
-        )
-        if (
-            replacement["figure_id"] != item["figure_id"]
-            or replacement["kind"] == "unknown"
-            and not any(replacement.get(k) for k in ("objects", "relations", "values", "captions"))
-        ):
-            return None, "no_recoverable_observations"
-        replacement.update(
-            delivery_status="cached",
-            recovered_receipt={
-                "previous_revision": item["revision"],
-                "cache_key": key,
-                "raw_sha256": hashlib.sha256(raw.encode()).hexdigest(),
-                "decoder_version": 2,
-            },
-        )
-        return replacement, "recoverable"
-    return None, "receipt_unavailable"
+        hits.append((key, raw))
+    if not hits:
+        return None, "receipt_unavailable"
+    if len({raw for _, raw in hits}) > 1:
+        return None, "multiple_receipts_require_review"
+    key, raw = hits[0]
+    decoded, issue = figures.decode_exhibit_result(raw)
+    if issue:
+        return None, issue
+    replacement = figures.validate_reply(
+        decoded,
+        source_sha256=sha,
+        page=n,
+        bbox=item["bbox"],
+        slide_id=slide,
+        image_sha256=item["image_sha256"],
+    )
+    if (
+        replacement["figure_id"] != item["figure_id"]
+        or replacement["kind"] == "unknown"
+        and not any(replacement.get(k) for k in ("objects", "relations", "values", "captions"))
+    ):
+        return None, "no_recoverable_observations"
+    if item.get("objects") or item.get("relations"):
+        fields = ("objects", "relations", "unverified_relations")
+        if all(item.get(k, []) == replacement.get(k, []) for k in fields):
+            return None, "no_additional_bindings"
+    replacement.update(
+        delivery_status="cached",
+        recovered_receipt={
+            "previous_revision": item["revision"],
+            "cache_key": key,
+            "raw_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+            "decoder_version": figures.RELATION_DECODER_VERSION,
+        },
+    )
+    return replacement, "recoverable"
 
 
 def replay(sid, mid, *, apply=False, expected_digest=None):
@@ -92,6 +109,7 @@ def replay(sid, mid, *, apply=False, expected_digest=None):
     if apply and not expected_digest:
         raise WorkbenchError(WorkbenchCode.INVALID_INPUT)
     from contextlib import nullcontext
+
     from deeptutor.subjects import courseware_drafts as drafts
 
     with json_store.json_transaction(store.subject_dir(sid)) if apply else nullcontext():
@@ -115,7 +133,7 @@ def replay(sid, mid, *, apply=False, expected_digest=None):
                     state.get("edits", {}).get(n, {}).get("figures", {}).get(item["figure_id"])
                 )
                 preserve = protection == "published" or bool(decision)
-                if preserve and alternate(sid, mid, item).get("revision") == new["revision"]:
+                if preserve and any(alt["revision"] == new["revision"] for alt in alternatives(sid, mid, item)):
                     status = "alternative_already_saved"
                 else:
                     if preserve:
@@ -126,7 +144,11 @@ def replay(sid, mid, *, apply=False, expected_digest=None):
                     "page": item["page"],
                     "figure_id": item["figure_id"],
                     "status": status,
-                    **({"message": figures.RECEIPT_ISSUES[status]} if status in figures.RECEIPT_ISSUES else {}),
+                    **(
+                        {"message": figures.RECEIPT_ISSUES[status]}
+                        if status in figures.RECEIPT_ISSUES
+                        else {}
+                    ),
                     "revision": item["revision"],
                     "receipt": (new or {}).get("recovered_receipt"),
                 }
@@ -152,35 +174,16 @@ def replay(sid, mid, *, apply=False, expected_digest=None):
         }
 
 
+def alternatives(sid, mid, item):
+    from deeptutor.subjects import courseware_figure_candidates
+    return courseware_figure_candidates.current(sid, mid, item)
+
+
 def alternate(sid, mid, item, *, save=None):
-    """An additional machine reading for a figure whose current revision is protected."""
-    directory = figures._directory(sid, mid, item["source_sha256"])
-    fid, revision = item["figure_id"], item["revision"]
-    if not re.fullmatch(r"fig_[0-9a-f]{24}", fid) or not figures._HASH.fullmatch(revision):
-        return {}
-    destination = json_store.confined(directory, directory / f"alternative-{fid}-{revision}.json")
-    if save:
-        with json_store.json_transaction(directory) as txn:
-            active = txn.read_object(
-                json_store.confined(directory, directory / f"{item['page']}-{fid}.json"), default={}
-            )
-            if active.get("revision") != revision:
-                return {}
-            existing = txn.read_object(destination, default={})
-            if existing.get("revision") == save["revision"]:
-                return existing
-            txn.write_object(destination, save)
-            return save
-    existing = json_store.read_object(destination, default={})
-    if (
-        all(
-            existing.get(key) == item.get(key)
-            for key in ("figure_id", "source_sha256", "image_sha256", "slide_id", "bbox", "page")
-        )
-        and existing.get("recovered_receipt", {}).get("previous_revision") == revision
-    ):
-        return existing
-    return {}
+    from deeptutor.subjects import courseware_figure_candidates
+    if save is not None:
+        return courseware_figure_candidates.save(sid, mid, item, save)
+    return next(iter(alternatives(sid, mid, item)), {})
 
 
 if __name__ == "__main__":

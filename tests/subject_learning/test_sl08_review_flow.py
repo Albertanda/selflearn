@@ -130,22 +130,59 @@ def test_generated_formats_to_published_study_and_consumers(wb_client, wb_subjec
             # Original fixture has one physical slide. Freeze the local transcription at
             # the normal OCR boundary, then confirm it as the user would in the courseware UI.
             courseware_drafts.begin(sid, record, total_pages=1)
-            words = "\n\n".join(block["text"] for block in doc["blocks"])
+            from pptx import Presentation
+
+            slide = Presentation(str(tmp_path / doc["filename"])).slides[0]
+            paragraphs = [
+                paragraph.text for shape in slide.shapes if shape.has_text_frame
+                for paragraph in shape.text_frame.paragraphs if paragraph.text.strip()
+            ]
+            assert paragraphs == [f"{doc['title']} — 1", *(row["text"] for row in doc["blocks"])]
+            words = "\n\n".join(paragraphs)
+            partial_words = "\n\n".join(paragraphs[1:])
             courseware_drafts.record_page(
                 sid, mid, source_revision=record["revision"], source_sha256=record["sha256"],
-                physical_page=1, status="success", text=words,
+                physical_page=1, status="success", text=partial_words,
                 evidence={"native_text": words},
             )
             draft = courseware_drafts.view(sid, mid)
-            confirmed = courseware_drafts.edit_page(
-                sid, mid, 1, expected_revision=draft["revision"], text=words, resolve_symbol=True,
+            missing_title = courseware_drafts.edit_page(
+                sid, mid, 1, expected_revision=draft["revision"], text=partial_words, resolve_symbol=True,
             )
+            incomplete = courseware_drafts.publish(
+                sid, mid, expected_revision=missing_title["revision"], request_id=str(uuid.uuid4()),
+                accept_partial=True,
+            )
+            assert not incomplete["indexed"]
+            partial_blocks = material_text.read_revision(sid, mid, incomplete["text_revision"])["blocks"]
+            assert [(b["id"], b["slide"], b["text"]) for b in partial_blocks[:-1]] == [
+                (f"courseware_1_{i}", 1, paragraph) for i, paragraph in enumerate(paragraphs[1:])
+            ]
+            gap = partial_blocks[-1]
+            assert gap["id"] == "courseware_1_3" and gap["slide"] == 1
+            assert gap["quality_reason"] == "courseware_semantic_pending"
+            assert "原件文字线索：" + paragraphs[0] in gap["text"]
+
+            # Correct the actual omitted title. The two paragraph spacings of P(A|B)
+            # must agree with native text and must never generate a table-content gap.
+            refreshed = courseware_drafts.view(sid, mid)
+            complete = courseware_drafts.edit_page(
+                sid, mid, 1, expected_revision=refreshed["revision"], text=words, resolve_symbol=True,
+            )
+            assert not complete["pages"][0]["coverage_regions"]
             published = courseware_drafts.publish(
-                sid, mid, expected_revision=confirmed["revision"],
-                request_id=str(uuid.uuid4()), accept_partial=True,
+                sid, mid, expected_revision=complete["revision"], request_id=str(uuid.uuid4()),
+                accept_partial=False,
             )
-            assert not published["indexed"]
-            assert material_text.read_revision(sid, mid, published["text_revision"])["blocks"][0]["text"] == words
+            assert not published["indexed"] and published["text_revision"] != incomplete["text_revision"]
+            blocks = material_text.read_revision(sid, mid, published["text_revision"])["blocks"]
+            assert all(b["slide"] == 1 and not b["quality_reason"] for b in blocks)
+            assert [(b["id"], b["source_block_id"]) for b in blocks] == [
+                (f"courseware_1_{i}", f"courseware_1_{i}") for i in range(len(blocks))
+            ]
+            assert [paragraph for b in blocks for paragraph in b["text"].split("\n\n")] == paragraphs
+            assert "\n\n".join(b["text"] for b in blocks) == words
+            assert material_text.read_revision(sid, mid, incomplete["text_revision"])["blocks"] == partial_blocks
         mids.append(mid)
 
     # Adoption is deliberately separate from indexing. The no-worker fixture
@@ -160,18 +197,19 @@ def test_generated_formats_to_published_study_and_consumers(wb_client, wb_subjec
         asyncio.run(workbench_indexing.run_index_job(sid, rebuilt["job"]["job_id"]))
         assert workbench_jobs.read_job(sid, rebuilt["job"]["job_id"])["status"] == "completed"
 
-    extract = _fake_window_factory()
-    async def extract_page_paragraphs(window, **kwargs):
-        # A formal slide is a page block. Extract each fixture paragraph with the
-        # original block ID so the exact-quote validator checks the published page.
-        blocks = [
-            {**b, "text": part}
-            for b in window["blocks"]
-            for part in (b["text"].split("\n\n") if b["id"].startswith("courseware_") else [b["text"]])
-        ]
-        return await extract({**window, "blocks": blocks}, **kwargs)
+    fixture_extractor = _fake_window_factory()
 
-    _, job = _run_build(wb_subject, mids, monkeypatch, extract_page_paragraphs)
+    async def extract_fixture(window, **options):
+        # A clean published slide may retain its whole-page anchor. Return each
+        # authored observation against its real source block and exact quote.
+        paragraphs = [
+            {**block, "text": paragraph}
+            for block in window["blocks"]
+            for paragraph in block["text"].split("\n\n")
+        ]
+        return await fixture_extractor({**window, "blocks": paragraphs}, **options)
+
+    _, job = _run_build(wb_subject, mids, monkeypatch, extract_fixture)
     assert job["status"] == "completed", job
     index = study_index.read_index(sid)
     assert {q["material_id"] for q in index["questions"]} == set(mids) - {mids[3]}

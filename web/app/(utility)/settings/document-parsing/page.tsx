@@ -1,5 +1,6 @@
 "use client";
 
+import TeachingFigureTools from "@/components/settings/TeachingFigureTools";
 import { localizeUiText } from "@/lib/localize-ui";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -263,6 +264,7 @@ export default function DocumentParsingSettingsPage() {
               }
             />
           )}
+          <TeachingFigureTools />
         </>
       )}
     </div>

@@ -293,3 +293,42 @@ def test_emit_sd04_page_matrix(wb_client, wb_subject, tmp_path):
     (Path(target) / "sd04-page-matrix.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+
+
+def test_adopted_archive_page_shares_formal_blocks_with_both_indexes_and_anchor(wb_client, wb_subject, tmp_path):
+    import hashlib
+    import json
+    from deeptutor.subjects import material_page_evidence, material_reader, source_anchors, study_extract, study_index
+
+    sid = wb_subject.subject_id
+    body = _pdf(tmp_path / "exam.pdf", pages=3)
+    row = _upload(wb_client, wb_subject, "exam.pdf", body, "application/pdf", "past_exam")
+    mid = row["material_id"]
+    record = material_reader.get_material(sid, mid)[1]
+    text = "Question 2 requires the units to be milliseconds."
+    material_page_evidence._store(
+        sid, record, 2, [text], {"kind": "page_image", "receipt": hashlib.sha256(text.encode()).hexdigest()},
+    )
+    view = wb_client.get(f"/api/v1/subjects/{sid}/materials/{mid}/document-preview",
+                         params={"page": 2, "limit": 1, "include_candidate": "true"}).json()
+    unit = view["units"][0]
+    option = unit["recovered_readings"]["readings"][0]
+    material_pages.review_page(
+        sid, mid, request_id=str(uuid.uuid4()), action="adopt_candidate", candidate_id=option["candidate_id"],
+        expected_material_revision=row["revision"], expected_source_sha256=row["sha256"],
+        expected_parse_revision=view["parse_revision"], expected_effective_text_signature=view["effective_text_signature"],
+        expected_page_review_revision=unit["review_revision"], locator={"page": 2},
+    )
+    manifest = material_text.prepare_index_source(sid, record["kb_name"], material_ids=[mid])
+    sources = json.loads(Path(manifest["manifest"]).read_text())["files"]["exam.pdf"]["source_units"]
+    assert any(b["text"] == text and b["page"] == 2 for b in sources)
+    planned = study_extract.source_materials(sid, [mid])
+    study_index._verify_sources(sid, planned, plan_sources=planned)
+    block = next(b for b in planned[0]["blocks"] if b["text"] == text)
+    anchor = source_anchors.build_anchor(sid, record, block, text)
+    resolved = source_anchors.resolve_anchor(sid, anchor)
+    assert resolved["status"] == "current" and resolved["url"].endswith("#page=2")
+    _review(sid, row, page=2, action="exclude")
+    assert source_anchors.resolve_anchor(sid, anchor)["status"] == "stale"
+    with pytest.raises(WorkbenchError):
+        study_index._verify_sources(sid, planned, plan_sources=planned)

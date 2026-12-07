@@ -192,6 +192,23 @@ class MaterialTextRestoreBody(BaseModel):
     base_signature: str = Field(min_length=1, max_length=256)
 
 
+class TextbookConfirmBody(MaterialTextRestoreBody):
+    model_config = {"extra": "forbid"}
+    accept_partial: bool = False
+    reviewed_pages: list[int] = Field(default_factory=list, max_length=material_text.MAX_BLOCKS)
+    expected_formula_digest: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class FormulaLineBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    request_id: str = Field(min_length=1, max_length=64)
+    expected_material_revision: str = Field(min_length=1, max_length=256)
+    expected_formula_review_revision: str = Field(min_length=1, max_length=128)
+    line_id: str = Field(min_length=1, max_length=128)
+    decision: Literal["keep", "replace", "exclude", "unresolved", "auto"]
+    text: str | None = Field(default=None, max_length=16384)
+
+
 class ItemMemberTextBody(BaseModel):
     material_id: str = Field(min_length=1, max_length=128)
     expected_text_revision: str = Field(min_length=1, max_length=256)
@@ -1630,6 +1647,32 @@ async def get_item_document_preview(
         subject_id, item_id, limit=require_page(limit), cursor=cursor
     )
 
+@router.get("/{subject_id}/materials/{material_id}/pages/{page}/exam-rows/{row_id}/image")
+def exam_row_image(subject_id: str, material_id: str, page: int, row_id: str,
+                   context: bool = Query(default=False), _: None = Depends(require_auth)):
+    from fastapi.responses import Response
+    from deeptutor.subjects import exam_rows, material_reader, document_recognition, document_visual
+
+    _subject(subject_id)
+    _, record, _ = material_reader.get_material(subject_id, material_id)
+    if record.get("deleted") or page < 1:
+        raise WorkbenchError(WorkbenchCode.MATERIAL_NOT_FOUND)
+    row = next((r for r in exam_rows.readings(subject_id, record, page) if r["id"] == row_id), None)
+    if row is None:
+        raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT, detail="本行原页依据已变化。")
+    source = document_recognition._verify_source(subject_id, record)
+    bbox = None if context else row.get("bbox") or row["context_bbox"]
+    if bbox:
+        # Keep nearby labels in view and allow very short lines in high-resolution scans.
+        x0, y0, x1, y1 = bbox
+        bbox = [max(0., x0 - .025), max(0., y0 - .025), min(1., x1 + .025), min(1., y1 + .025)]
+    if source.suffix.lower() == ".pdf":
+        data, _, _ = document_visual._pdf_page_png(source, page=page, bbox=bbox)
+    else:
+        data, _, _ = document_visual._image_page_png(source, bbox=bbox)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/{subject_id}/materials/{material_id}/pages/review")
 async def review_document_page(
     subject_id: str,
@@ -1641,7 +1684,8 @@ async def review_document_page(
     allowed = {
         "request_id", "expected_material_revision", "expected_source_sha256",
         "expected_parse_revision", "expected_effective_text_signature", "locator",
-        "action", "blocks", "candidate_id", "expected_page_review_revision",
+        "action", "blocks", "candidate_id", "expected_page_review_revision", "exam_text", "exam_attribution",
+        "replace_row_id", "accept_partial",
     }
     if set(body) - allowed:
         raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="页复核请求包含未支持字段")
@@ -1651,19 +1695,33 @@ async def review_document_page(
     action = str(body.get("action") or "")
     blocks = body.get("blocks")
     candidate_fields = {"candidate_id", "expected_page_review_revision"}
-    if action == "adopt_candidate" or candidate_fields.intersection(body):
+    exam_actions = material_pages.EXAM_ROW_ACTIONS
+    scope_confirm = (action == "confirm" and "candidate_id" not in body
+                     and "expected_page_review_revision" in body)
+    if scope_confirm:
+        required = {"expected_page_review_revision", "expected_material_revision",
+                    "expected_source_sha256", "expected_parse_revision",
+                    "expected_effective_text_signature"}
+        if (not required.issubset(body)
+                or not isinstance(body.get("expected_page_review_revision"), str)
+                or body.get("expected_parse_revision") is not None
+                and not isinstance(body.get("expected_parse_revision"), str)):
+            raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="缺少有效的页复核版本，请刷新后重试")
+    elif action in {"adopt_candidate","revoke_candidate"} or action in exam_actions or candidate_fields.intersection(body):
         required = candidate_fields | {"expected_material_revision", "expected_source_sha256",
                                       "expected_parse_revision", "expected_effective_text_signature"}
-        if (not required.issubset(body) or action not in {"adopt_candidate", "edit_and_confirm", "adopt_region"}
+        if (not required.issubset(body) or action not in {"adopt_candidate", "revoke_candidate", "edit_and_confirm", "adopt_region"} | exam_actions
                 or not isinstance(body.get("candidate_id"), str) or not body["candidate_id"]
                 or not isinstance(body.get("expected_page_review_revision"), str)
                 or body["expected_parse_revision"] is not None and not isinstance(body["expected_parse_revision"], str)
-                or action == "adopt_candidate" and "blocks" in body):
+                or action in {"adopt_candidate","revoke_candidate"} and "blocks" in body):
             raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="缺少有效的页版本或候选信息，请重新打开识别结果")
+    if "accept_partial" in body and type(body["accept_partial"]) is not bool:
+        raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="部分确认标记必须是布尔值")
     if action == "edit_and_confirm":
         if not isinstance(blocks, list) or not blocks:
             raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="编辑确认需要这一页的正文")
-    elif action in {"adopt_candidate", "adopt_region"}:
+    elif action in {"adopt_candidate", "adopt_region", "revoke_candidate"} | exam_actions:
         if blocks not in (None, []):
             raise WorkbenchError(WorkbenchCode.INVALID_INPUT, detail="采用候选项不接受客户端正文")
         blocks = []
@@ -1685,7 +1743,10 @@ async def review_document_page(
         action=action,
         blocks=blocks,
         candidate_id=body.get("candidate_id") if isinstance(body.get("candidate_id"), str) else None,
+        exam_text=body.get("exam_text"), exam_attribution=body.get("exam_attribution"),
+        replace_row_id=body.get("replace_row_id") if isinstance(body.get("replace_row_id"), str) else None,
         expected_page_review_revision=body.get("expected_page_review_revision") if isinstance(body.get("expected_page_review_revision"), str) else None,
+        accept_partial=bool(body.get("accept_partial")),
     )
 
 
@@ -1742,6 +1803,50 @@ async def save_material_text_revision(
         result["update_status"] = "not_requested"
         result["update"] = None
     return result
+
+
+@router.get("/{subject_id}/materials/{material_id}/formula-review")
+def get_formula_review(subject_id: str, material_id: str, page: int = Query(ge=1),
+                       _: None = Depends(require_auth)):
+    _subject(subject_id)
+    from deeptutor.subjects import formula_review
+    _, record, _ = material_reader.get_material(subject_id, material_id)
+    value = formula_review.page(subject_id, record, page)
+    if value is None:
+        raise WorkbenchError(WorkbenchCode.MATERIAL_NOT_FOUND, detail="这一页没有公式草稿")
+    return value
+
+
+@router.post("/{subject_id}/materials/{material_id}/formula-review/{page}/decisions")
+def decide_formula_line(subject_id: str, material_id: str, page: int,
+                        body: FormulaLineBody, _: None = Depends(require_auth)):
+    _subject(subject_id)
+    from deeptutor.subjects import formula_review
+    _, record, _ = material_reader.get_material(subject_id, material_id)
+    if str(record.get("revision") or "") != body.expected_material_revision:
+        raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT)
+    try:
+        return formula_review.decide(
+            subject_id, record, page,
+            line_id=body.line_id, decision=body.decision, text=body.text,
+            expected_revision=body.expected_formula_review_revision,
+        )
+    except ValueError as exc:
+        detail = {
+            "stale_formula_review": "公式行草稿已变化，请刷新后重试。",
+            "line_not_found": "公式行已变化，请刷新后重试。",
+            "empty_replacement": "公式行替换不能为空。",
+            "replacement_must_be_single_row": "请只输入当前公式行，正文和其他行保持原样。",
+            "invalid_decision": "公式行决定无效。",
+        }.get(str(exc), "公式行草稿不可用。")
+        raise WorkbenchError(WorkbenchCode.REVISION_CONFLICT, detail=detail) from exc
+
+
+@router.post("/{subject_id}/materials/{material_id}/text-revisions/confirm-textbook")
+def confirm_textbook_revision(subject_id: str, material_id: str, body: TextbookConfirmBody,
+                              _: None = Depends(require_auth)):
+    _subject(subject_id)
+    return material_text.confirm_textbook(subject_id, material_id, **body.model_dump())
 
 
 @router.post("/{subject_id}/materials/{material_id}/text-revisions/restore")

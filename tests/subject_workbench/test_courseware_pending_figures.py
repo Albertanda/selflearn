@@ -138,14 +138,19 @@ def test_page_56_pending_figure_and_missing_page_survive_explicit_partial_confir
     blocks = material_text.read_revision(sid, mid, rev)["blocks"]
     details = json.loads((drafts._root(sid, mid) / (rev + ".json")).read_text())
     assert len(details["pages"]) == 56
-    [record] = details["pages"][55]["figures"]
+    published_figures = {f["source"]["figure_id"]: f for f in details["pages"][55]["figures"]}
+    assert set(published_figures) == {pending["figure_id"], changed["figure_id"]}
+    record = published_figures[pending["figure_id"]]
+    revised = published_figures[changed["figure_id"]]
+    assert revised["source"]["revision"] == changed["revision"] and revised["action"] == "pending"
+    assert any(pub.guarded(b) and "EXCLUDED-AFTER-REVISION" in b["text"] for b in blocks)
     assert record["source"]["bbox"] == box and record["source"]["source_sha256"] == rec["sha256"]
     assert record["source"]["image_sha256"] == pending["image_sha256"]
     assert record["source"]["figure_id"] == pending["figure_id"] and record["action"] == "pending"
     assert set(record["block_ids"]) == {b["id"] for b in blocks if relation in b["text"]}
     assert len(record["block_ids"]) == 1
     for b in blocks:
-        assert "EXCLUDED" not in b["text"]
+        assert "EXCLUDED-CURRENT" not in b["text"] and "EXCLUDED-PREVIOUS" not in b["text"]
         assert b["page"] in (55, 56)
     [relation_block] = [b for b in blocks if b["id"] in record["block_ids"]]
     assert pub.guarded(relation_block) and relation_block["page"] == 56

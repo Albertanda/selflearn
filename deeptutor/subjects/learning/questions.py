@@ -213,8 +213,11 @@ def _find_ref_for_text(subject_id: str, text: str, refs: Sequence[Mapping[str, A
             _record, projection = concepts.source_projection(subject_id, material_id)
         except Exception:
             continue
+        from deeptutor.subjects import exam_rows
+
         for block in projection.get("blocks") or []:
-            if text in str(block.get("text") or ""):
+            if (not exam_rows.exam_block(block)
+                    and text in str(block.get("text") or "")):
                 try:
                     return concepts.source_ref_from_spec(
                         subject_id,
@@ -225,6 +228,37 @@ def _find_ref_for_text(subject_id: str, text: str, refs: Sequence[Mapping[str, A
     return None
 
 
+def _scoped_exam_refs(subject_id, refs, number):
+    from deeptutor.subjects import exam_rows, source_anchors
+
+    entries = []
+    for ref in refs:
+        record, _projection, block = concepts._current_block(subject_id, ref["material_id"], ref["block_id"])
+        entries.append((ref, record, block))
+    if not any(exam_rows.confirmed_block(block) or exam_rows.pending_block(block)
+               for _ref, _record, block in entries):
+        return None
+    identities = set()
+    stem = False
+    answers, analyses = [], []
+    for ref, record, block in entries:
+        if not exam_rows.confirmed_block(block):
+            return [], []
+        entry, current = source_anchors._confirmed_exam_entry(subject_id, record, block["page"])
+        scope = entry.get("review_scope") or {}
+        label = (scope.get("block_questions") or {}).get(str(block["id"]))
+        if not current or not label or (number and exam_rows._question_label(number) != exam_rows._question_label(label)):
+            return [], []
+        identities.add((ref["material_id"], block["page"], scope.get("scope_id"), label))
+        role = exam_rows.block_role(block)
+        stem = stem or role == "stem"
+        if exam_rows.answer_capable_block(block):
+            answers.append(ref)
+        if role == "working" and not exam_rows._contains_cancellation(block.get("text")):
+            analyses.append(ref)
+    return (answers, analyses) if stem and len(identities) == 1 else ([], [])
+
+
 def _answer(
     subject_id: str,
     raw: Any,
@@ -232,6 +266,7 @@ def _answer(
     refs: Sequence[Mapping[str, Any]],
     path: str,
     extra_refs: list[dict[str, Any]] | None = None,
+    allow_ref_search: bool = True,
 ) -> list[dict[str, Any]] | None:
     if raw is None:
         return None
@@ -239,7 +274,7 @@ def _answer(
         text = raw
         local_refs = list(refs)
         if not _covered(text, local_refs):
-            found = _find_ref_for_text(subject_id, text, local_refs)
+            found = _find_ref_for_text(subject_id, text, local_refs) if allow_ref_search else None
             if found is None:
                 raise _invalid(f"{path} 不是来源原文，不能伪造答案")
             local_refs.append(found)
@@ -346,8 +381,14 @@ def normalize_question_input(subject_id: str, raw: Mapping[str, Any], *, questio
             }
         )
     extra_refs: list[dict[str, Any]] = []
-    answer = _answer(subject_id, raw.get("source_answer"), refs=refs, path="source_answer", extra_refs=extra_refs)
-    analysis = _answer(subject_id, raw.get("source_analysis"), refs=refs, path="source_analysis", extra_refs=extra_refs)
+    answer_raw, analysis_raw = raw.get("source_answer"), raw.get("source_analysis")
+    number = raw.get("source_number", raw.get("number"))
+    scoped = _scoped_exam_refs(subject_id, refs, number) if answer_raw or analysis_raw else None
+    answer_refs, analysis_refs = scoped if scoped is not None else (refs, refs)
+    answer = _answer(subject_id, answer_raw, refs=answer_refs, path="source_answer",
+                     extra_refs=extra_refs, allow_ref_search=scoped is None)
+    analysis = _answer(subject_id, analysis_raw, refs=analysis_refs, path="source_analysis",
+                       extra_refs=extra_refs, allow_ref_search=scoped is None)
     for ref in extra_refs:
         if _canonical(ref) not in {_canonical(item) for item in refs}:
             refs.append(ref)
@@ -417,9 +458,12 @@ def normalize_question_input(subject_id: str, raw: Mapping[str, Any], *, questio
 def _public_question(subject_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     payload = copy.deepcopy(record["payload"])
     refs = payload.get("source_refs") or []
+    validity = concepts.refs_validity(subject_id, refs)
+    if validity != "current" and any(str(ref.get("block_id") or "").startswith(("exam_", "printed_")) for ref in refs):
+        payload.update(source_answer=None, source_analysis=None, extraction_status="incomplete")
     return {
         **payload,
-        "validity": concepts.refs_validity(subject_id, refs),
+        "validity": validity,
         "source_units": copy.deepcopy(record.get("source_units") or []),
         "legacy_ids": list(record.get("legacy_ids") or []),
     }

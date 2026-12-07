@@ -236,7 +236,90 @@ export type DocumentRegionCandidate = {
   diagnostic_code: string | null; width: number | null; height: number | null; render_source: string;
 };
 
+export type RecoveredPageReadings = {
+  merge_id?: string|null;
+  page: number;
+  additions: string[];
+  readings: {candidate_id: string; source: {kind: string; model: string; scope: string}; text: string; blocked?: boolean; status?: string}[];
+};
+
+export type ExamRowAction = "adopt_exam_row" | "edit_exam_row" | "revoke_exam_row" | "replace_exam_row"
+  | "ignore_exam_row" | "restore_exam_row";
+export type ExamRow = {
+  id: string; page: number; order: number; question: string;
+  role: "stem" | "subquestion" | "choice" | "working" | "answer" | "unknown";
+  script: "print" | "handwriting" | "unknown";
+  text: string; bbox: number[] | null; context_bbox: number[];
+  evidence: {receipt_sha256: string; image_sha256: string; model: string}[];
+};
+export type ExamAttribution = Pick<ExamRow, "question" | "role" | "script">;
+export type ExamComparisonGroup = {
+  group_id: string; kind: string; confidence: "verified" | "possible" | "ambiguous" | string;
+  basis: string; row_ids: string[]; layout_block_id?: string | null; reason?: string;
+  layout_receipt_sha256?: string; layout_block_index?: number; readonly?: boolean;
+};
+export type ExamComparisonConflict = {
+  conflict_id: string; kind: string; row_ids: string[]; layout_block_id?: string | null;
+  row_term?: string; layout_term?: string; resolved_by_row_id?: string | null; reason?: string;
+};
+export type ExamLayoutBlock = {
+  id: string; text: string; bbox: number[]; block_index: number; label: string;
+  receipt_sha256: string; source_sha256?: string | null; provider: string;
+  provenance: Record<string, unknown>; scope: string; readonly: boolean;
+};
+export type ExamComparison = {
+  version: string; source_sha256: string; page: number; readonly: boolean;
+  rows: (ExamRow & {
+    adoption?: {block_id?: string; applied?: string; attribution?: ExamAttribution; page?: number; bbox?: number[] | null; evidence?: ExamRow["evidence"]} | null;
+    scope?: {kind: string; page: number; bbox?: number[] | null; context_bbox?: number[] | null};
+  })[];
+  layout_blocks: ExamLayoutBlock[];
+  groups: ExamComparisonGroup[];
+  conflicts: ExamComparisonConflict[];
+  warnings: {code: string; row_id?: string; reason?: string; layout_block_ids?: string[]}[];
+};
+export type ExamScopePending = {
+  row_id?: string | null; layout_block_id?: string | null; question?: string; role?: string;
+  script?: string; text?: string; page: number; bbox?: number[] | null; precision?: string;
+  reason: string; conflict_ids?: string[];
+};
+export type ExamReviewScope = {
+  version: string; scope_id: string; kind: string; page: number; source_sha256: string;
+  material_revision: string; parse_revision?: string | null; text_revision: string;
+  evidence_digest: string; page_review_revision: string; confirmed_row_ids: string[];
+  excluded_row_ids: string[]; pending: ExamScopePending[]; coverage: "partial" | "complete" | string;
+  partial: boolean; confirmed_at: string;
+};
+export type ExamAnswerEligibility = {
+  answer_eligible: boolean; reason: string; question: string; role: string; script: string;
+  scope_id?: string | null; conflict_ids: string[]; evidence: ExamRow["evidence"];
+  page?: number | null; bbox?: number[] | null; adopted: boolean;
+};
 export type DocumentPageUnit = {
+  exam_attributions?: Record<string, ExamAttribution>;
+  exam_rows?: ExamRow[];
+  exam_comparison?: ExamComparison | null;
+  exam_decisions?: Record<string, string>;
+  exam_ignored_row_ids?: string[];
+  exam_decision_history?: {action: string; at: string; row_id: string; from_block_id?: string | null; to_block_id?: string | null; applied: string}[];
+  exam_answer_eligibility?: Record<string, ExamAnswerEligibility>;
+  review_scope?: ExamReviewScope | null;
+  scope_coverage?: "partial" | "complete" | string | null;
+  scope_pending?: ExamScopePending[];
+  scope_current?: boolean;
+  exam_confirmed_blocks?: {id: string; text: string}[];
+  exam_pending_blocks?: {id: string; text: string}[];
+  confirmed_text?: string;
+  printed_draft?: {
+    version: string; status: string; complete: boolean; text: string; revision: string;
+    source_sha256: string; material_id: string; page: number; note?: string;
+    questions: {question: string; block_indexes: number[]; rows: {row_id: string; text: string; block_index: number; bbox?: number[] | null; context_bbox?: number[] | null; evidence: {receipt_sha256: string; image_sha256: string; model: string}[]}[]}[];
+    blocks: {id: string; text: string; page: number; source_block_id: string; source_refs: unknown[]; paddle_provenance?: Record<string, unknown>}[];
+    warnings: Record<string, unknown>[];
+  };
+  recovered_readings?: RecoveredPageReadings;
+  candidate_reversible?: boolean;
+  selected_candidate_id?: string | null;
   regional_candidates?: DocumentRegionCandidate[];
   member_material_id?: string;
   member_filename?: string;
@@ -261,6 +344,15 @@ export type DocumentPageUnit = {
   };
   parse_blocks: PreviewBlock[];
   current_blocks: PreviewBlock[];
+  formal_published?: boolean;
+  draft_visible?: boolean;
+  selection?: {
+    block_ids?: string[];
+    mode?: string;
+    reason?: string;
+    relations?: Record<string, unknown>[];
+    repairs?: Record<string, unknown>[];
+  };
   review_blocks: {id: string; text: string; source_block_id?: string | null}[];
   text: string;
   status: "recognized" | "needs_review" | "missing" | "unprocessed" | "empty" | "unknown" | "confirmed" | "excluded" | string;
@@ -320,16 +412,47 @@ export type PageReviewResult = {
   review_revision: string;
   page_review_revision: string;
   locator: {page: number | null; slide: number | null};
-  action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_candidate" | "adopt_region";
+  action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_candidate" | "adopt_region" | "revoke_candidate" | ExamRowAction;
   status: "confirmed" | "excluded";
   selected_candidate_id?: string | null;
   page_text: string;
   fact_eligible: boolean;
   index_status: string;
+  review_scope?: ExamReviewScope | null;
+  scope_coverage?: string | null;
+  pending?: ExamScopePending[];
+  accept_partial?: boolean;
   duplicate: boolean;
 };
 
+export type FormulaReviewLine = {
+  line_id: string; order: number; column: number; bbox: number[]; bbox_pt: number[];
+  baseline: number; raw_text: string; native_text: string; render_text: string;
+  condition: {lower: number | null; upper: number | null; left_closed: boolean; right_closed: boolean};
+  value: string | null; fraction: Record<string, unknown> | null; note: Record<string, string> | null;
+  visual_text: string | null; alignment: string; agreement: string;
+  decision: "keep" | "replace" | "exclude" | "unresolved";
+  default_decision: "keep" | "replace" | "exclude" | "unresolved";
+  display_text: string;
+  evidence: Record<string, unknown>[];
+};
+
+export type FormulaReviewPage = {
+  page: number; formula_review_revision: string; line_count: number; jump_count: number;
+  unresolved_count: number; block_ids: string[]; prefix: string; lines: FormulaReviewLine[];
+  provenance: Record<string, unknown>;
+};
+
 export type MaterialTextPreview = {
+  neighbor_blocks?: Partial<Record<"previous" | "next", Pick<SourceRef, "block_id" | "material_revision" | "text_revision"> & {page: number | null}>> | null;
+  textbook_confirmation?: {
+    eligible_blocks: number; eligible_pages: number; available_pages: number[];
+    sections: {start: number; end: number; title: string}[];
+    source_conflicts: Record<string, {page: number; read: string; native: string}>;
+    omitted: {page: number | null; code: string}[];
+    formula_reviews?: FormulaReviewPage[];
+    formula_review_digest?: string | null;
+  } | null;
   current_parse_revision?: string | null;
   material_id: string;
   filename: string;
@@ -353,6 +476,9 @@ export type MaterialTextPreview = {
   total_chars: number;
   status: "available" | "unavailable";
   material_revision?: string;
+  formula_review_revision?: string | null;
+  formal_published?: boolean;
+  draft_visible?: boolean;
   quality_review?: MaterialQualityView;
 };
 
@@ -1164,7 +1290,7 @@ export type SourceAnchor = {
   validity: "current" | "stale" | "source_deleted";
   user_edited: boolean;
   text_revision?: string;
-  mapping?: "exact" | "user_edited_unlocated";
+  mapping?: "exact" | "user_edited_unlocated" | "quality_region";
 };
 
 export type StudyCoverageMaterial = {
@@ -1192,11 +1318,25 @@ export type StudyCoverageMaterial = {
   quality_pages?: number[];
   quality_signature?: string;
   blocked_pages?: number[];
+  remaining_page_ranges?: [number, number][];
   scope_reason?: string;
   unsupported_reason: string | null;
 };
 
+export type StudyExamPendingHint = {
+  material_id: string;
+  filename: string;
+  page: number;
+  scope_id: string;
+  precision: string;
+  row_id?: string | null;
+  layout_block_id?: string | null;
+  text: string;
+  source_sha256: string;
+};
+
 export type StudyStatus = {
+  exam_pending?: StudyExamPendingHint[];
   subject_id: string;
   revision: string;
   published: boolean;
@@ -1345,6 +1485,7 @@ export type StudyConceptDetail = {
 };
 
 export type StudyQuestionDetail = {
+  exam_pending?: StudyExamPendingHint[];
   question: StudyQuestion;
   revision: string;
   question_links_revision: string;
@@ -1861,9 +2002,41 @@ export class SubjectWorkbenchClient {
     readonly subjectId: string,
   ) {}
 
+  private teachingFigurePath(mid: string) {
+    return this.base("/materials/" + encodeURIComponent(mid) + "/teaching-figures");
+  }
+
+  async teachingFigures(mid: string, signal?: AbortSignal) {
+    return this.json<import("@/components/subjects/materials/TeachingFigureReview").FigureWorkspace>(
+      await this.request(this.teachingFigurePath(mid), {signal}));
+  }
+
+  async teachingFigureAction(mid: string, action: "start" | "pause" | "decisions", body: Record<string, unknown>) {
+    return this.json(await this.request(this.teachingFigurePath(mid) + "/" + action, {
+      method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body),
+    }));
+  }
+
+  async teachingFigureImage(mid: string, fid: string, view: "detail" | "context", signal?: AbortSignal) {
+    const response = await this.request(this.teachingFigurePath(mid) + "/" + encodeURIComponent(fid) + "/image?view=" + view, {signal});
+    if (!response.ok) await this.json(response);
+    return response.blob();
+  }
+
   async coursewareUpgrade(signal?:AbortSignal){
     return this.json<import("@/components/subjects/materials/CoursewareUpgrade").UpgradeInfo>(await this.request(this.base("/courseware-upgrade"),{signal}));
   }
+  async updateCoursewareFocusScope(body: {
+    digest: string; material_subject_id: string; material_id: string; page: number;
+    image_sha256: string; question: string; question_id: string; participants: string[]; common_reference?: string | null;
+  }) {
+    return this.json<import("@/components/subjects/materials/CoursewareUpgrade").UpgradeInfo>(
+      await this.request(this.base("/courseware-upgrade/focus-scope"), {
+        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body),
+      }),
+    );
+  }
+
   async scanCourseware(){return this.json(await this.request(this.base("/courseware-upgrade/scan"),{method:"POST"}));}
   async orderCourseware(body:Record<string,unknown>){return this.json(await this.request(this.base("/courseware-upgrade"),{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));}
@@ -1881,6 +2054,12 @@ export class SubjectWorkbenchClient {
   async coursewareReceipt(mid:string,page:number,revision:string,signal?:AbortSignal){
     return this.json<{status:string;raw?:string;raw_sha256?:string}>(await this.request(
       this.coursewarePath(mid)+"/pages/"+page+"/receipt?revision="+encodeURIComponent(revision),{signal}));
+  }
+
+  async coursewareFocusReceipt(mid: string, page: number, revision: string, key: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({revision, focus_key: key});
+    return this.json<{status: string; raw?: string}>(await this.request(
+      this.coursewarePath(mid) + "/pages/" + page + "/receipt?" + query, {signal}));
   }
 
   async previousCoursewareManual(mid:string,revision:string,signal?:AbortSignal){
@@ -1903,9 +2082,20 @@ export class SubjectWorkbenchClient {
       method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
   }
 
-  async attachCoursewareReference(mid:string,file:File,revision:string){
+  async coursewarePlannedCrop(sid:string, mid:string, digest:string, page:number, image:string, signal?:AbortSignal) {
+    const client=new SubjectWorkbenchClient(this.request,sid);
+    const params=new URLSearchParams({digest,material_id:mid,page:String(page),image_sha256:image});
+    const res=await this.request(client.base("/courseware-upgrade/planned-image?")+params,{signal});
+    if(!res.ok)await this.json(res);
+    return res.blob();
+  }
+  async removeCoursewareComparison(mid:string,revision:string) {
+    return this.json(await this.request(this.coursewarePath(mid)+"/comparison-reference?"+
+      new URLSearchParams({expected_revision:revision}),{method:"DELETE"}));
+  }
+  async attachCoursewareReference(mid:string,file:File,revision:string,comparisonOnly=false){
     const form=new FormData();form.set("file",file);form.set("expected_revision",revision);form.set("confirmed_order","true");
-    return this.json(await this.request(this.coursewarePath(mid)+"/layout-reference",{method:"POST",body:form}));
+    return this.json(await this.request(this.coursewarePath(mid)+(comparisonOnly?"/comparison-reference":"/layout-reference"),{method:"POST",body:form}));
   }
 
   async coursewarePageImage(mid:string,n:number,signal?:AbortSignal,revision?:string) {
@@ -3164,6 +3354,32 @@ export class SubjectWorkbenchClient {
     return this.json(await this.request(this.base(`/material-items/${encodeURIComponent(itemId)}/text-preview?${query}`)));
   }
 
+  async confirmTextbook(
+    preview: MaterialTextPreview, acceptPartial: boolean, reviewedPages: number[], requestId: string,
+    expectedFormulaDigest?: string | null,
+  ): Promise<{text_revision: string}> {
+    return this.json(await this.request(this.base(`/materials/${encodeURIComponent(preview.material_id)}/text-revisions/confirm-textbook`), {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({request_id: requestId, expected_text_revision: preview.text_revision,
+        expected_material_revision: preview.material_revision, base_signature: preview.effective_text_signature,
+        accept_partial: acceptPartial, reviewed_pages: reviewedPages,
+        ...(expectedFormulaDigest ? {expected_formula_digest: expectedFormulaDigest} : {})}),
+    }));
+  }
+
+  async decideFormulaLine(materialId: string, page: number, input: {
+    requestId: string; expectedMaterialRevision: string; expectedFormulaRevision: string;
+    lineId: string; decision: "keep" | "replace" | "exclude" | "unresolved" | "auto"; text?: string | null;
+  }): Promise<{page: FormulaReviewPage; confirmation_digest: string | null}> {
+    return this.json(await this.request(this.base(
+      `/materials/${encodeURIComponent(materialId)}/formula-review/${page}/decisions`), {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({request_id: input.requestId, expected_material_revision: input.expectedMaterialRevision,
+        expected_formula_review_revision: input.expectedFormulaRevision, line_id: input.lineId,
+        decision: input.decision, ...(input.text !== undefined ? {text: input.text} : {})}),
+    }));
+  }
+
   async saveMaterialText(
     materialId: string,
     input: {
@@ -3247,6 +3463,10 @@ export class SubjectWorkbenchClient {
       }),
       signal: input.signal,
     }));
+  }
+
+  examRowImageUrl(materialId: string, row: ExamRow, context: boolean): string {
+    return this.base(`/materials/${encodeURIComponent(materialId)}/pages/${row.page}/exam-rows/${encodeURIComponent(row.id)}/image${context ? "?context=true" : ""}`);
   }
 
   regionImageUrl(materialId: string, jobId: string, targetId: string): string {
@@ -3369,7 +3589,11 @@ export class SubjectWorkbenchClient {
       expectedParseRevision: string | null;
       expectedEffectiveTextSignature: string;
       locator: {page?: number; slide?: number};
-      action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_candidate" | "adopt_region";
+      action: "confirm" | "edit_and_confirm" | "exclude" | "adopt_candidate" | "adopt_region" | "revoke_candidate" | ExamRowAction;
+      examText?: string;
+      examAttribution?: ExamAttribution;
+      replaceRowId?: string;
+      acceptPartial?: boolean;
       candidateId?: string;
       expectedPageReviewRevision?: string;
       blocks?: TextBlockEdit[];
@@ -3388,6 +3612,10 @@ export class SubjectWorkbenchClient {
         locator: input.locator,
         action: input.action,
         ...(input.candidateId ? {candidate_id: input.candidateId} : {}),
+        ...(input.examText !== undefined ? {exam_text: input.examText} : {}),
+        ...(input.examAttribution ? {exam_attribution: input.examAttribution} : {}),
+        ...(input.replaceRowId ? {replace_row_id: input.replaceRowId} : {}),
+        ...(input.acceptPartial !== undefined ? {accept_partial: input.acceptPartial} : {}),
         ...(input.expectedPageReviewRevision !== undefined ? {expected_page_review_revision: input.expectedPageReviewRevision} : {}),
         ...(input.blocks ? {blocks: input.blocks} : {}),
       }),

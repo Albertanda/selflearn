@@ -288,7 +288,7 @@ def _document_candidates(subject_id, record, job):
 
 
 def candidates_for_units(
-    subject_id: str, record: Mapping[str, Any], units: Sequence[Mapping[str, Any]]
+    subject_id: str, record: Mapping[str, Any], units: Sequence[Mapping[str, Any]], *, include_versions=False
 ) -> dict[int, dict]:
     if Path(str(record.get("filename") or "")).suffix.lower() != ".pdf":
         return {}
@@ -328,4 +328,6 @@ def candidates_for_units(
             current
         ) != _content(candidate["blocks"]):
             result[page] = {"candidate": candidate, "ambiguous": False}
+        if include_versions:
+            result.setdefault(page, {})["versions"] = [item for _, item in versions]
     return result
