@@ -1,10 +1,25 @@
 # SelfLearn · 分科学习助手
 
+> **English Overview** · [Full English Guide (`README_EN.md`)](README_EN.md) · [中文文档](#中文说明)
+>
+> **SelfLearn** is a source-grounded multimodal AI study workspace for university STEM courses, forked and extensively re-architected from [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) (`v1.5.13`). It brings textbooks, lecture slides (PPT/PPTX/PDF), homework, past exams, and multi-segment lecture audio into isolated per-subject workspaces with explicit provenance and human-verifiable drafts.
+>
+> - **Hybrid Symbolic–Neural Document Parsing:** Multi-engine parsing (MinerU, Docling, PyMuPDF4LLM, VLM) paired with macro-free OOXML/OLE MTEF binary formula extraction and conservative PDF–PPTX page/segment fusion.
+> - **Abstention-First Figure Agent:** A server-controlled, tool-routing multimodal figure reader that preserves uncertainty and abstains when visual evidence is insufficient rather than fabricating formulas or plot readings.
+> - **Dual-Index Knowledge Architecture & RRF Retrieval:** Decoupled retrieval index (passages) and structured learning index (concepts, exercises, wrong-question mastery, timestamped lecture exam signals) fused via scale-invariant **Reciprocal Rank Fusion (RRF)** across exact, BM25, vector, and relation paths.
+> - **Lecture Audio ASR & Sandboxed Reporting:** Asynchronous chunked lecture transcription (`ffmpeg` + OpenAI-compatible / Aliyun Qwen audio protocols) and per-task **`bubblewrap` (`bwrap`)** namespace-isolated scientific chart execution with 5-point numerical ODE consistency checks (fail-closed) and Typst PDF export.
+> - **Real-World Evaluation Snapshot:** On a 10-document cross-disciplinary benchmark (767 pages, 30 fixed checkpoints), **757/767** pages yielded extractable study content and **24/24** non-scanned checkpoints entered strict verified text; a **294-page PDE** regression recovered **17 corrupted radicals** across 9 embedded formula objects; on **48 cross-disciplinary figures**, coverage improved from **24/48** (default OCR text) → **43/48** (+visible figure readings) → **47/48** (+verifiable candidates); **14/14** dual-index provenance checks and **44/44** isolation regressions passed. *(Scanned handwritten exams remain explicitly marked for source-page verification.)*
+> - **Upstream Contributions:** Contributed merged fixes to [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) ([PR #1362](https://github.com/HKUDS/DeepTutor/pull/1362), [PR #3417](https://github.com/HKUDS/DeepTutor/pull/3417)).
+
+---
+
+## 中文说明
+
 SelfLearn 是面向大学自学与期末复习的科目工作台。把课件、教材、作业和课堂录音放进同一门课，再围绕自己的材料提问、订正错题、整理考点。课件可以先按页阅读，对照原页修正公式、图解或题目条件，再把确认过的版本用于检索和复习。
 
 *An AI study workspace for university courses. Review slides against their sources, transcribe lectures, and build searchable course notes with links back to the material.*
 
-[首次安装](#环境准备) · [快速启动](#快速启动固定数据根) · [课件使用流程](#从一份课件开始) · [模型配置](#模型与供应商管理) · [更新记录](CHANGELOG.md)
+[English Guide](README_EN.md) · [首次安装](#环境准备) · [快速启动](#快速启动固定数据根) · [课件使用流程](#从一份课件开始) · [模型配置](#模型与供应商管理) · [更新记录](CHANGELOG.md)
 
 ## 从一份课件开始
 
